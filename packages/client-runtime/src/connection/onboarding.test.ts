@@ -6,14 +6,20 @@ import {
   ORCHESTRATION_PROTOCOL_VERSION,
 } from "@t3tools/contracts";
 import { assert, describe, expect, it } from "@effect/vitest";
+import { DpopPublicJwk } from "@t3tools/shared/dpop";
+import * as Digest from "effect/crypto/Digest";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Signature from "effect/crypto/Signature";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import * as RpcHttp from "../rpc/http.ts";
 import * as ClientCapabilities from "../platform/capabilities.ts";
+import * as DpopProof from "../relay/dpopProof.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { fetchRemoteSessionState } from "../authorization/remote.ts";
@@ -600,6 +606,52 @@ describe("connection onboarding", () => {
                 }),
               )
             : Layer.empty,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("direct pairing with accessTokenRenewal yields a DPoP credential", () =>
+    Effect.gen(function* () {
+      const registration = yield* preparePairingRegistration({
+        host: "remote.example.test",
+        pairingCode: "pairing-token",
+      });
+      expect(registration.credential._tag).toBe("DpopConnectionCredential");
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          layerPairingOnboarding({ accessTokenRenewal: true }),
+          DpopProof.layerSigner({
+            keyStore: "indexed-db",
+            loadOrCreateKey: Effect.gen(function* () {
+              const signature = yield* Signature.Signature;
+              const pair = yield* Effect.promise(
+                () =>
+                  crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+                    "sign",
+                    "verify",
+                  ]) as Promise<CryptoKeyPair>,
+              );
+              const publicJwk = yield* Effect.promise(() =>
+                crypto.subtle.exportKey("jwk", pair.publicKey),
+              ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(DpopPublicJwk)), Effect.orDie);
+              const privateKey = yield* Signature.privateKeyFromCryptoKey(
+                Signature.ecdsaP256,
+                pair.privateKey,
+              ).pipe(Effect.orDie);
+              return {
+                publicJwk,
+                sign: (data) => signature.sign(privateKey, data).pipe(Effect.orDie),
+              } satisfies DpopProof.DpopProofKey;
+            }),
+          }).pipe(
+            Layer.provide(
+              Layer.mergeAll(Digest.layerWebCrypto, Signature.layerWebCrypto).pipe(
+                Layer.provideMerge(SecureRandom.layerWebCrypto),
+              ),
+            ),
+          ),
         ),
       ),
     ),

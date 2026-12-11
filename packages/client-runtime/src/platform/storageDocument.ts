@@ -1,6 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import {
   type ConnectionRegistration,
@@ -17,11 +18,12 @@ export const StoredConnectionCredential = Schema.Struct({
 });
 export type StoredConnectionCredential = typeof StoredConnectionCredential.Type;
 
-export const ConnectionCatalogDocument = Schema.Struct({
+const ConnectionCatalogFields = {
   schemaVersion: Schema.Literal(1),
   targets: Schema.Array(PersistedConnectionTarget),
   profiles: Schema.Array(ConnectionProfile),
   credentials: Schema.Array(StoredConnectionCredential),
+  // Upstream's T3 Connect tokens. Kept so the document still reads in an upstream install.
   remoteDpopTokens: Schema.Array(TokenStore.RemoteDpopAccessToken),
   // Pull request routing grants. The field name predates the rename and stays, so older and
   // newer clients sharing this document keep reading and revoking the same grants.
@@ -29,12 +31,64 @@ export const ConnectionCatalogDocument = Schema.Struct({
   disabledEnvironmentIds: Schema.Array(EnvironmentId).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
-  // Environments removed on this device. T3 Connect does not add these back by itself.
+  // Upstream's list of environments removed on this device. Nothing reads or writes it any more.
   removedEnvironmentIds: Schema.optionalKey(Schema.Array(EnvironmentId)),
   pinnedEnvironmentIds: Schema.Array(EnvironmentId).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
+};
+
+const RelayConnectionTarget = Schema.TaggedStruct("RelayConnectionTarget", {});
+
+function isRelayRoute(
+  target: PersistedConnectionTarget | typeof RelayConnectionTarget.Type,
+  relayProfiles: ReadonlySet<string>,
+) {
+  return (
+    target._tag === "RelayConnectionTarget" ||
+    (target._tag === "BearerConnectionTarget" && relayProfiles.has(target.connectionId))
+  );
+}
+
+/**
+ * An upstream install may have saved T3 Connect routes: relay targets and addresses learned through the relay.
+ * The fork has no relay, so they are dropped on load instead of failing the whole catalog.
+ */
+const StoredConnectionCatalogDocument = Schema.Struct({
+  ...ConnectionCatalogFields,
+  targets: Schema.Array(Schema.Union([PersistedConnectionTarget, RelayConnectionTarget])),
 });
+const LoadedConnectionCatalogDocument = Schema.Struct(ConnectionCatalogFields);
+
+export const ConnectionCatalogDocument = StoredConnectionCatalogDocument.pipe(
+  Schema.decodeTo(
+    Schema.toType(LoadedConnectionCatalogDocument),
+    SchemaTransformation.transform<
+      typeof LoadedConnectionCatalogDocument.Type,
+      typeof StoredConnectionCatalogDocument.Type
+    >({
+      decode: (document) => {
+        const relayProfiles = new Set(
+          document.profiles
+            .filter(
+              (profile) =>
+                profile._tag === "BearerConnectionProfile" &&
+                profile.authorization === "t3-connect",
+            )
+            .map((profile) => profile.connectionId),
+        );
+        return {
+          ...document,
+          targets: document.targets.filter(
+            (target): target is PersistedConnectionTarget => !isRelayRoute(target, relayProfiles),
+          ),
+          profiles: document.profiles.filter((profile) => !relayProfiles.has(profile.connectionId)),
+        };
+      },
+      encode: (document) => document,
+    }),
+  ),
+);
 export type ConnectionCatalogDocument = typeof ConnectionCatalogDocument.Type;
 
 export const EMPTY_CONNECTION_CATALOG_DOCUMENT: ConnectionCatalogDocument = Object.freeze({
@@ -67,7 +121,6 @@ export function removeCatalogValue<A>(
 function connectionIdOf(target: ConnectionTarget): string | null {
   switch (target._tag) {
     case "PrimaryConnectionTarget":
-    case "RelayConnectionTarget":
       return null;
     case "BearerConnectionTarget":
     case "SshConnectionTarget":
@@ -84,15 +137,10 @@ function removeRouteMetadata(
   removed: ReadonlyArray<ConnectionTarget>,
 ): ConnectionCatalogDocument {
   const connectionIds = new Set(removed.flatMap((target) => connectionIdOf(target) ?? []));
-  const relayRemoved = removed.some((target) => target._tag === "RelayConnectionTarget");
-  const environmentIds = new Set(removed.map((target) => target.environmentId));
   return {
     ...document,
     profiles: document.profiles.filter((value) => !connectionIds.has(value.connectionId)),
     credentials: document.credentials.filter((value) => !connectionIds.has(value.connectionId)),
-    remoteDpopTokens: relayRemoved
-      ? document.remoteDpopTokens.filter((value) => !environmentIds.has(value.environmentId))
-      : document.remoteDpopTokens,
   };
 }
 
@@ -136,36 +184,22 @@ export function registerConnectionInCatalog(
   routes: ReadonlyArray<PersistedConnectionTarget> = [registration.target],
 ): ConnectionCatalogDocument {
   const environmentId = registration.target.environmentId;
-  const routed = setRoutesInCatalog(document, environmentId, routes);
-  const next =
-    routed.removedEnvironmentIds?.includes(environmentId) === true
-      ? {
-          ...routed,
-          removedEnvironmentIds: routed.removedEnvironmentIds.filter((id) => id !== environmentId),
-        }
-      : routed;
+  const next = setRoutesInCatalog(document, environmentId, routes);
 
-  switch (registration._tag) {
-    case "RelayConnectionRegistration":
-      return next;
-    case "BearerConnectionRegistration":
-    case "SshConnectionRegistration":
-      return {
-        ...next,
-        profiles: replaceCatalogValue(
-          next.profiles,
-          (value) => value.connectionId,
-          registration.profile,
-        ),
-        credentials: replaceCatalogValue(next.credentials, (value) => value.connectionId, {
-          connectionId: registration.target.connectionId,
-          credential: registration.credential,
-        }),
-      };
-  }
+  return {
+    ...next,
+    profiles: replaceCatalogValue(
+      next.profiles,
+      (value) => value.connectionId,
+      registration.profile,
+    ),
+    credentials: replaceCatalogValue(next.credentials, (value) => value.connectionId, {
+      connectionId: registration.target.connectionId,
+      credential: registration.credential,
+    }),
+  };
 }
 
-/** Records the removal, so T3 Connect discovery does not add the environment back. */
 export function removeConnectionFromCatalog(
   document: ConnectionCatalogDocument,
   environmentId: EnvironmentId,
@@ -174,10 +208,6 @@ export function removeConnectionFromCatalog(
   const next = setRoutesInCatalog(document, environmentId, []);
   return {
     ...next,
-    removedEnvironmentIds: [
-      ...(next.removedEnvironmentIds ?? []).filter((id) => id !== environmentId),
-      environmentId,
-    ],
     remoteDpopTokens: removeCatalogValue(
       next.remoteDpopTokens,
       (value) => value.environmentId,
@@ -218,13 +248,6 @@ export function setConnectionEnabledInCatalog(
   };
 }
 
-export function forgetRemovedConnectionsInCatalog(
-  document: ConnectionCatalogDocument,
-): ConnectionCatalogDocument {
-  if ((document.removedEnvironmentIds ?? []).length === 0) return document;
-  return { ...document, removedEnvironmentIds: [] };
-}
-
 export function setConnectionPinnedInCatalog(
   document: ConnectionCatalogDocument,
   environmentId: EnvironmentId,
@@ -242,26 +265,5 @@ export function setConnectionPinnedInCatalog(
   return {
     ...document,
     pinnedEnvironmentIds: pinned ? [...without, environmentId] : without,
-  };
-}
-
-export function putRemoteDpopTokenInCatalog(
-  document: ConnectionCatalogDocument,
-  token: TokenStore.RemoteDpopAccessToken,
-): ConnectionCatalogDocument {
-  const registered = document.targets.some(
-    (target) =>
-      target._tag === "RelayConnectionTarget" && target.environmentId === token.environmentId,
-  );
-  if (!registered) {
-    return document;
-  }
-  return {
-    ...document,
-    remoteDpopTokens: replaceCatalogValue(
-      document.remoteDpopTokens,
-      (value) => value.environmentId,
-      token,
-    ),
   };
 }

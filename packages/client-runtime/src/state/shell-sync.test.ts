@@ -1095,7 +1095,8 @@ describe("environment shell cold start", () => {
         const makeOpeningHarness = Effect.fn("test.makeOpeningHarness")(function* (
           initialConfig: RpcSession.RpcSession["initialConfig"],
           options?: {
-            readonly relay?: boolean;
+            /** Without a descriptor the shell cannot pipeline the opening socket. */
+            readonly withoutDescriptor?: boolean;
             readonly holdEarlyLoad?: boolean;
           },
         ) {
@@ -1124,15 +1125,7 @@ describe("environment shell cold start", () => {
           const prepared = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(
             Option.some({
               ...PREPARED,
-              ...(options?.relay === true
-                ? {
-                    target: {
-                      ...PREPARED.target,
-                      _tag: "RelayConnectionTarget",
-                    } as unknown as PreparedConnection["target"],
-                  }
-                : {}),
-              descriptor: FAMILY_DESCRIPTOR,
+              ...(options?.withoutDescriptor === true ? {} : { descriptor: FAMILY_DESCRIPTOR }),
             }),
           );
           const supervisorState = yield* SubscriptionRef.make(AVAILABLE_CONNECTION_STATE);
@@ -1212,7 +1205,7 @@ describe("environment shell cold start", () => {
         // 2. Descriptor/config mismatch resolved while awaitEarlyLoad is suspended uses live flags.
         const mismatchConfig = yield* Deferred.make<never>();
         const preMismatch = yield* makeOpeningHarness(Deferred.await(mismatchConfig) as never, {
-          relay: true,
+          withoutDescriptor: true,
           holdEarlyLoad: true,
         });
         yield* TestClock.adjust("1 millis");
@@ -1515,102 +1508,93 @@ describe("environment shell cold start", () => {
       }),
   );
 
-  it.effect(
-    "preserves the active subscription for a promoted session when prepared updates on a relay route",
-    () =>
-      Effect.gen(function* () {
-        const events = yield* Queue.unbounded<OrchestrationV2ShellStreamItem>();
-        const subscriptions = yield* Queue.unbounded<unknown>();
-        const client = {
-          [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input: unknown) =>
-            Stream.unwrap(
-              Queue.offer(subscriptions, input).pipe(Effect.as(Stream.fromQueue(events))),
-            ),
-        } as unknown as WsRpcProtocolClient;
-        const relayPrepared: PreparedConnection = {
-          ...PREPARED,
-          target: {
-            ...PREPARED.target,
-            _tag: "RelayConnectionTarget",
-          } as unknown as PreparedConnection["target"],
-          descriptor: FAMILY_DESCRIPTOR,
-        };
-        const preparedRef = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(
-          Option.some(relayPrepared),
-        );
-        const promotedSession: RpcSession.RpcSession = {
-          ...session(client),
-          initialConfig: Effect.succeed({
-            ...FAMILY_CONFIG,
-            environment: {
-              ...FAMILY_CONFIG.environment,
-              environmentId: TARGET.environmentId,
-            },
-          } as never),
-        };
-        const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
-          target: TARGET,
-          state: yield* SubscriptionRef.make<SupervisorConnectionState>({
-            ...AVAILABLE_CONNECTION_STATE,
-            desired: true,
-            network: "online",
-            phase: "connected",
-            attempt: 1,
-            generation: 1,
-          }),
-          session: yield* SubscriptionRef.make(Option.some(promotedSession)),
-          openingSession: yield* SubscriptionRef.make(Option.none<RpcSession.RpcSession>()),
-          prepared: preparedRef,
-          connect: Effect.void,
-          disconnect: Effect.void,
-          retryNow: Effect.void,
-        } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
-        const cache = Persistence.EnvironmentCacheStore.of({
-          loadShell: () => Effect.succeedNone,
-          saveShell: () => Effect.void,
-          loadThread: () => Effect.succeedNone,
-          saveThread: () => Effect.void,
-          removeThread: () => Effect.void,
-          loadServerConfig: () => Effect.succeedNone,
-          saveServerConfig: () => Effect.void,
-          loadVcsRefs: () => Effect.succeedNone,
-          saveVcsRefs: () => Effect.void,
-          removeVcsRefs: () => Effect.void,
-          clearVcsRefs: () => Effect.void,
-          clear: () => Effect.void,
-        });
-        const snapshotLoader = ShellSnapshotLoader.ShellSnapshotLoader.of({
-          load: () => Effect.succeedNone,
-        });
-        const shellState = yield* makeEnvironmentShellState().pipe(
-          Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
-          Effect.provideService(Persistence.EnvironmentCacheStore, cache),
-          Effect.provideService(ShellSnapshotLoader.ShellSnapshotLoader, snapshotLoader),
-        );
-
-        yield* Queue.take(subscriptions);
-        // Simulate a prepared connection refresh (e.g. different descriptor object reference)
-        // while the live session's subscription is awaiting its snapshot and completion marker.
-        yield* SubscriptionRef.set(
-          preparedRef,
-          Option.some({
-            ...relayPrepared,
-            descriptor: { ...FAMILY_DESCRIPTOR },
-          }),
-        );
-        yield* TestClock.adjust("1 millis");
-        yield* Queue.offerAll(events, [
-          { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: 33 } },
-          { kind: "synchronized" },
-        ]);
-        const live = Option.getOrThrow(
-          yield* SubscriptionRef.changes(shellState).pipe(
-            Stream.filter((state) => state.status === "live"),
-            Stream.runHead,
+  it.effect("preserves the active subscription for a promoted session when prepared updates", () =>
+    Effect.gen(function* () {
+      const events = yield* Queue.unbounded<OrchestrationV2ShellStreamItem>();
+      const subscriptions = yield* Queue.unbounded<unknown>();
+      const client = {
+        [ORCHESTRATION_V2_WS_METHODS.subscribeShell]: (input: unknown) =>
+          Stream.unwrap(
+            Queue.offer(subscriptions, input).pipe(Effect.as(Stream.fromQueue(events))),
           ),
-        );
-        expect(Option.getOrThrow(live.snapshot).snapshotSequence).toBe(33);
-      }),
+      } as unknown as WsRpcProtocolClient;
+      const prepared: PreparedConnection = { ...PREPARED, descriptor: FAMILY_DESCRIPTOR };
+      const preparedRef = yield* SubscriptionRef.make<Option.Option<PreparedConnection>>(
+        Option.some(prepared),
+      );
+      const promotedSession: RpcSession.RpcSession = {
+        ...session(client),
+        initialConfig: Effect.succeed({
+          ...FAMILY_CONFIG,
+          environment: {
+            ...FAMILY_CONFIG.environment,
+            environmentId: TARGET.environmentId,
+          },
+        } as never),
+      };
+      const supervisor = EnvironmentSupervisor.EnvironmentSupervisor.of({
+        target: TARGET,
+        state: yield* SubscriptionRef.make<SupervisorConnectionState>({
+          ...AVAILABLE_CONNECTION_STATE,
+          desired: true,
+          network: "online",
+          phase: "connected",
+          attempt: 1,
+          generation: 1,
+        }),
+        session: yield* SubscriptionRef.make(Option.some(promotedSession)),
+        openingSession: yield* SubscriptionRef.make(Option.none<RpcSession.RpcSession>()),
+        prepared: preparedRef,
+        connect: Effect.void,
+        disconnect: Effect.void,
+        retryNow: Effect.void,
+      } satisfies EnvironmentSupervisor.EnvironmentSupervisor["Service"]);
+      const cache = Persistence.EnvironmentCacheStore.of({
+        loadShell: () => Effect.succeedNone,
+        saveShell: () => Effect.void,
+        loadThread: () => Effect.succeedNone,
+        saveThread: () => Effect.void,
+        removeThread: () => Effect.void,
+        loadServerConfig: () => Effect.succeedNone,
+        saveServerConfig: () => Effect.void,
+        loadVcsRefs: () => Effect.succeedNone,
+        saveVcsRefs: () => Effect.void,
+        removeVcsRefs: () => Effect.void,
+        clearVcsRefs: () => Effect.void,
+        clear: () => Effect.void,
+      });
+      const snapshotLoader = ShellSnapshotLoader.ShellSnapshotLoader.of({
+        load: () => Effect.succeedNone,
+      });
+      const shellState = yield* makeEnvironmentShellState().pipe(
+        Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
+        Effect.provideService(Persistence.EnvironmentCacheStore, cache),
+        Effect.provideService(ShellSnapshotLoader.ShellSnapshotLoader, snapshotLoader),
+      );
+
+      yield* Queue.take(subscriptions);
+      // Simulate a prepared connection refresh (e.g. different descriptor object reference)
+      // while the live session's subscription is awaiting its snapshot and completion marker.
+      yield* SubscriptionRef.set(
+        preparedRef,
+        Option.some({
+          ...prepared,
+          descriptor: { ...FAMILY_DESCRIPTOR },
+        }),
+      );
+      yield* TestClock.adjust("1 millis");
+      yield* Queue.offerAll(events, [
+        { kind: "snapshot", snapshot: { ...v2ShellSnapshot, snapshotSequence: 33 } },
+        { kind: "synchronized" },
+      ]);
+      const live = Option.getOrThrow(
+        yield* SubscriptionRef.changes(shellState).pipe(
+          Stream.filter((state) => state.status === "live"),
+          Stream.runHead,
+        ),
+      );
+      expect(Option.getOrThrow(live.snapshot).snapshotSequence).toBe(33);
+    }),
   );
 
   it.effect(
