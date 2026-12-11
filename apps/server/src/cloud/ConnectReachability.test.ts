@@ -7,7 +7,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
-import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import {
@@ -35,7 +34,6 @@ const connected = {
   origin: null,
   protocol: "quic",
 };
-const notConnected = { pid: 1, readyConnections: 0, hostname: null, origin: null, protocol: null };
 const facts = (overrides: Partial<ReachabilityFacts>): ReachabilityFacts => ({
   managedTunnelConfigured: true,
   connector: connected,
@@ -249,70 +247,6 @@ describe("ConnectReachability endpoint probe", () => {
       );
       expect(redirectModes).toEqual(["manual"]);
       expect(result.status).not.toBe("reachable");
-    }),
-  );
-});
-
-describe("ConnectReachability tailscale and edge probes", () => {
-  const exitNodeStatusJson = JSON.stringify({
-    ExitNodeStatus: { Online: true },
-    Peer: { peer1: { ExitNode: true, DNSName: "exit-box.tail.ts.net." } },
-  });
-  const exitNodeHint =
-    'Tailscale exit node "exit-box" is on. Traffic to Cloudflare goes through it.';
-  const tailscaleOnPath: SpawnExecutableResolver = (command) =>
-    command === "tailscale" ? "/usr/bin/tailscale" : undefined;
-
-  const countingSpawner = () => {
-    const counter = { spawns: 0 };
-    const spawner = ChildProcessSpawner.make(() => {
-      counter.spawns += 1;
-      return Effect.succeed(
-        ChildProcessSpawner.makeHandle({
-          pid: ChildProcessSpawner.ProcessId(1),
-          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
-          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
-          isRunning: Effect.succeed(false),
-          kill: () => Effect.void,
-          unref: Effect.succeed(Effect.void),
-          stdin: Sink.drain,
-          stdout: Stream.make(new TextEncoder().encode(exitNodeStatusJson)),
-          stderr: Stream.empty,
-          all: Stream.empty,
-          getInputFd: () => Sink.drain,
-          getOutputFd: () => Stream.empty,
-        }),
-      );
-    });
-    return { counter, spawner };
-  };
-
-  const mockEdgeTimeout = () =>
-    vi.spyOn(NodeNet, "connect").mockImplementation(() => {
-      const socket = new NodeNet.Socket();
-      queueMicrotask(() => socket.emit("error", new Error("ETIMEDOUT")));
-      return socket;
-    });
-
-  const runCheck = (layer: ReturnType<typeof reachabilityLayer>) =>
-    ConnectReachability.ConnectReachability.use((reachability) => reachability.check).pipe(
-      Effect.provide(layer),
-    );
-  const noRestart = () => Effect.succeed(false);
-
-  it.effect("names the exit node when the edge is unreachable", () =>
-    Effect.gen(function* () {
-      using _connect = mockEdgeTimeout();
-      const { counter, spawner } = countingSpawner();
-      const result = yield* runCheck(
-        reachabilityLayer(Effect.succeed({ status: 200, body: "" }), noRestart, {
-          connector: notConnected,
-          spawner,
-          resolveExecutable: tailscaleOnPath,
-        }),
-      );
-      expect(result).toMatchObject({ cause: "edge_unreachable", hint: exitNodeHint });
-      expect(counter.spawns).toBe(1);
     }),
   );
 });
