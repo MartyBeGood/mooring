@@ -254,61 +254,66 @@ const harness = Effect.gen(function* () {
       });
     }),
   );
-  const layer = Feedback.layer(() => ["t3_thread_read", "t3_feedback"]).pipe(
-    Layer.provideMerge(Store.layer),
-    Layer.provideMerge(
-      Layer.mergeAll(
-        threads,
-        Layer.mock(Settings.ServerSettingsService)({
-          getSettings: unlockedRead,
-          withSettingsSnapshot: (use) =>
-            snapshotBegins.pipe(
-              Effect.andThen(settingsLock.withPermits(1)(readSettings.pipe(Effect.flatMap(use)))),
-            ),
-        }),
-        Layer.mock(Analytics.AnalyticsService)({
-          record: (event, properties) =>
-            Ref.get(telemetry).pipe(
-              Effect.tap((on) =>
-                on
-                  ? Ref.update(events, (rows) => [...rows, [event, properties] as const])
-                  : Effect.void,
+  const layerWith = (analytics: Layer.Layer<Analytics.AnalyticsService>) =>
+    Feedback.layer(() => ["t3_thread_read", "t3_feedback"]).pipe(
+      Layer.provideMerge(Store.layer),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          threads,
+          Layer.mock(Settings.ServerSettingsService)({
+            getSettings: unlockedRead,
+            withSettingsSnapshot: (use) =>
+              snapshotBegins.pipe(
+                Effect.andThen(settingsLock.withPermits(1)(readSettings.pipe(Effect.flatMap(use)))),
               ),
-            ),
-        }),
-        Layer.mock(Projects.ProjectService)({
-          getById: () =>
-            Effect.succeedSome({
-              title: "Acme Payments",
-              workspaceRoot: "/srv/acme-app",
-              repositoryIdentity: {
-                canonicalKey: "github.com/acme/payments",
-                locator: {
-                  source: "git-remote",
-                  remoteName: "origin",
-                  remoteUrl: "git@github.com:acme/payments.git",
+          }),
+          analytics,
+          Layer.mock(Projects.ProjectService)({
+            getById: () =>
+              Effect.succeedSome({
+                title: "Acme Payments",
+                workspaceRoot: "/srv/acme-app",
+                repositoryIdentity: {
+                  canonicalKey: "github.com/acme/payments",
+                  locator: {
+                    source: "git-remote",
+                    remoteName: "origin",
+                    remoteUrl: "git@github.com:acme/payments.git",
+                  },
                 },
-              },
-            } as unknown as Project),
-        }),
-        Layer.mock(Providers.ProviderRegistry)({
-          getProviders: Effect.succeed([
-            {
-              instanceId,
-              driver: "codex",
-              auth: { status: "authenticated" },
-              models: [{ slug: "gpt-5.5", isCustom: false }],
-            } as unknown as ServerProvider,
-          ]),
-        }),
-        SecureRandom.layerWebCrypto,
-        ToolFailures.layer,
+              } as unknown as Project),
+          }),
+          Layer.mock(Providers.ProviderRegistry)({
+            getProviders: Effect.succeed([
+              {
+                instanceId,
+                driver: "codex",
+                auth: { status: "authenticated" },
+                models: [{ slug: "gpt-5.5", isCustom: false }],
+              } as unknown as ServerProvider,
+            ]),
+          }),
+          SecureRandom.layerWebCrypto,
+          ToolFailures.layer,
+        ),
       ),
-    ),
-    Layer.provideMerge(SqlitePersistence.layerMemory),
+      Layer.provideMerge(SqlitePersistence.layerMemory),
+    );
+  const layer = layerWith(
+    Layer.mock(Analytics.AnalyticsService)({
+      record: (event, properties) =>
+        Ref.get(telemetry).pipe(
+          Effect.tap((on) =>
+            on
+              ? Ref.update(events, (rows) => [...rows, [event, properties] as const])
+              : Effect.void,
+          ),
+        ),
+    }),
   );
   return {
     mode,
+    layerWith,
     settingsLock,
     reading,
     items,
@@ -390,6 +395,20 @@ it.effect("stores nothing and fails when agent feedback is off", () =>
       expect((yield* Effect.flip(listFeedbackReports))._tag).toBe("FeedbackOffError");
     }).pipe(Effect.provide(layer));
     expect(yield* Ref.get(events)).toEqual([]);
+  }),
+);
+
+it.effect("keeps an unprompted report local when it would have been sent", () =>
+  Effect.gen(function* () {
+    const { layerWith } = yield* harness;
+    yield* Effect.gen(function* () {
+      const feedback = yield* Feedback.FeedbackService;
+      const sql = yield* SqlClient.SqlClient;
+      const report = yield* feedback.submit(input, fromThread);
+      expect(report).toMatchObject({ sent: false });
+      const rows = yield* sql<{ sent: number }>`SELECT sent FROM agent_feedback`;
+      expect(rows).toEqual([{ sent: 0 }]);
+    }).pipe(Effect.provide(layerWith(Analytics.layer)));
   }),
 );
 
