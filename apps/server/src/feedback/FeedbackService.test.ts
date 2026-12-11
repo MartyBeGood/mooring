@@ -251,6 +251,7 @@ const withHarness = <A, E>(
     | Providers.ProviderRegistry
     | ProjectionStore.ProjectionStoreV2
   >,
+  analytics?: Layer.Layer<Analytics.AnalyticsService>,
 ) =>
   Effect.gen(function* () {
     const telemetry = yield* Ref.make(true);
@@ -334,7 +335,7 @@ const withHarness = <A, E>(
         }),
       ),
     ).pipe(Layer.provide(Providers.layerEmpty));
-    const layerAnalytics = Layer.succeed(
+    const layerRecordedAnalytics = Layer.succeed(
       Analytics.AnalyticsService,
       Analytics.AnalyticsService.of({
         record: (event, properties) =>
@@ -356,7 +357,7 @@ const withHarness = <A, E>(
       layerThreads,
       layerProjects,
       layerProviders,
-      layerAnalytics,
+      analytics ?? layerRecordedAnalytics,
       NodeCrypto.layerSecureRandom,
       ToolFailures.layer,
     );
@@ -591,6 +592,21 @@ it.effect("stores nothing and fails when agent feedback is off", () =>
       expect((yield* Effect.flip(listFeedbackReports))._tag).toBe("FeedbackOffError");
       expect(yield* Ref.get(events)).toEqual([]);
     }),
+  ),
+);
+
+it.effect("keeps an unprompted report local when it would have been sent", () =>
+  withHarness(
+    () =>
+      Effect.gen(function* () {
+        const feedback = yield* Feedback.FeedbackService;
+        const sql = yield* SqlClient.SqlClient;
+        const report = yield* feedback.submit(input, fromThread);
+        expect(report).toMatchObject({ sent: false });
+        const rows = yield* sql<{ sent: number }>`SELECT sent FROM agent_feedback`;
+        expect(rows).toEqual([{ sent: 0 }]);
+      }),
+    Analytics.layer,
   ),
 );
 

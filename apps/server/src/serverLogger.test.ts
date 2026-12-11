@@ -119,21 +119,14 @@ const printedLines = Effect.map(TestConsole.logLines, (lines) =>
 );
 
 describe("ServerLoggerLive", () => {
-  it.effect("exports logged request failures without their connection tickets", () =>
+  it.effect("with otlpLogsUrl set, no request reaches the collector", () =>
     Effect.gen(function* () {
       const { bodies } = yield* logInSpanThrough(
         { otlpLogsUrl: "https://collector.example.com/v1/logs" },
-        Effect.logError(
-          Cause.die(
-            new Error("RequestParseError (GET /ws?wsTicket=ticket-secret&dpop=proof-secret)"),
-          ),
-        ),
+        Effect.logError("collector must stay silent"),
       );
 
-      const body = bodies.join("\n");
-      assert.include(body, "wsTicket=<redacted>&dpop=<redacted>");
-      assert.notInclude(body, "ticket-secret");
-      assert.notInclude(body, "proof-secret");
+      assert.deepStrictEqual(bodies, []);
     }),
   );
 
@@ -144,16 +137,15 @@ describe("ServerLoggerLive", () => {
       Effect.andThen(logBrowserAutoOpenUnavailable),
     );
 
-    it.effect("prints the full URL but keeps its token out of exported log records", () =>
+    it.effect("prints the full URL but keeps its token out of traced log records", () =>
       Effect.gen(function* () {
-        const { bodies } = yield* logInSpanThrough(
-          { otlpLogsUrl: "https://collector.example.com/v1/logs" },
-          announce,
-        );
+        const { spans } = yield* logInSpanThrough({}, announce);
 
-        const body = bodies.join("\n");
-        assert.include(body, "Authentication required");
-        assert.notInclude(body, pairingToken);
+        const events = JSON.stringify(
+          spans.flatMap((span) => span.events.map(([name, , attributes]) => [name, attributes])),
+        );
+        assert.include(events, "Authentication required");
+        assert.notInclude(events, pairingToken);
         const printed = yield* printedLines;
         assert.isTrue(printed.some((line) => line.trim() === `pairingUrl: ${pairingUrl}`));
       }).pipe(Effect.provide(TestConsole.layer)),
