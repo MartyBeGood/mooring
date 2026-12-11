@@ -6,19 +6,17 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import * as TokenStore from "../../src/authorization/tokenStore.ts";
 import { DpopConnectionCredential } from "../../src/connection/catalog.ts";
 import type {
   ConnectionAttemptError,
   ConnectionBlockedError,
   ConnectionTransientError,
+  DirectDpopConnection,
 } from "../../src/connection/model.ts";
 import * as ManagedRelay from "../../src/relay/managedRelay.ts";
 import { fetchEnvironmentSessionState } from "../../src/state/session.ts";
 import type { FakeHost } from "../FakeHost.ts";
-import type { LinkedRelayEnvironment } from "../FakeRelay.ts";
 import { doStep, expectStep } from "./Actors.ts";
 import { createStoryStore, type ClientStoryState, type HostRef, type StoryStep } from "./Runner.ts";
 
@@ -27,7 +25,6 @@ interface CountSnapshot {
   readonly wsTicketFetches: number;
   readonly tokenExchanges: number;
   readonly hostHttpRequests: number;
-  readonly relayConnects: number;
   readonly sockets: number;
 }
 
@@ -51,23 +48,15 @@ type AuthorizeOptions = (
       readonly expectRenewedFrom?: string;
     }
   | {
-      readonly mode: "dpop";
-      readonly directEndpoint?: { readonly httpBaseUrl: string; readonly wsBaseUrl: string };
-      readonly expectHttpBaseUrl?: string;
-    }
-  | {
       readonly mode: "dpop-http";
       readonly rejectedAccessToken?: string;
-      readonly saveTokenAs?: string;
       readonly expectSameTokenAs?: string;
-      readonly expectDifferentTokenFrom?: string;
-      readonly expectTruthyToken?: boolean;
     }
 ) & { readonly expectFailure?: FailureExpectation };
 
 const authStore = createStoryStore(() => ({
   attempts: new Map<string, Array<Fiber.Fiber<Exit.Exit<unknown, ConnectionAttemptError>>>>(),
-  relayConnectGates: new Map<EnvironmentId, Deferred.Deferred<void>>(),
+  tokenExchangeGates: new Map<EnvironmentId, Deferred.Deferred<void>>(),
   savedTokens: new Map<string, string>(),
   countBaselines: new Map<EnvironmentId, CountSnapshot>(),
   originWsTicketBaselines: new Map<string, number>(),
@@ -75,6 +64,11 @@ const authStore = createStoryStore(() => ({
 
 const defaultConnectionId = (ref: HostRef): string =>
   `bearer:${ref.environmentId}:${ref.options.httpBaseUrl}`;
+
+const directConnection = (state: ClientStoryState, ref: HostRef): DirectDpopConnection => ({
+  connectionId: defaultConnectionId(ref),
+  httpBaseUrl: state.host(ref).httpBaseUrl,
+});
 
 const takeCountSnapshot = (state: ClientStoryState, ref: HostRef): CountSnapshot => {
   const host = state.host(ref);
@@ -84,7 +78,6 @@ const takeCountSnapshot = (state: ClientStoryState, ref: HostRef): CountSnapshot
     wsTicketFetches: byPath("/api/auth/websocket-ticket/rpc"),
     tokenExchanges: byPath("/oauth/token"),
     hostHttpRequests: host.httpRequests.length,
-    relayConnects: state.relay.connectCalls.length,
     sockets: host.sockets.length,
   };
 };
@@ -140,7 +133,6 @@ const COUNT_KEYS = [
   ["descriptorFetches", "descriptorFetchesDelta"],
   ["tokenExchanges", "tokenExchangesDelta"],
   ["hostHttpRequests", "hostHttpRequestsDelta"],
-  ["relayConnects", "relayConnectsDelta"],
   ["sockets", "socketsDelta"],
 ] as const;
 
@@ -184,47 +176,22 @@ export const Auth = {
     });
   },
 
-  setRelay(
-    ref: HostRef,
-    patch: {
-      readonly connectFault?: Exclude<LinkedRelayEnvironment["connectFault"], undefined>;
-      readonly endpoint?: { readonly httpBaseUrl: string; readonly wsBaseUrl: string };
-      readonly environmentIdOverride?: string | null;
-      readonly gate?: "hold" | "release";
-    },
-  ): StoryStep {
-    return doStep(`configure relay state for ${ref.environmentId}`, (state) =>
+  setTokenExchangeGate(ref: HostRef, gate: "hold" | "release"): StoryStep {
+    return doStep(`${gate} token exchange on ${ref.environmentId}`, (state) =>
       Effect.gen(function* () {
-        const linked = requireKey(state.relay.environments, ref.environmentId, "Relay host");
-        if (patch.connectFault !== undefined) linked.connectFault = patch.connectFault;
-        if (patch.endpoint !== undefined)
-          linked.endpoint = { ...linked.endpoint, ...patch.endpoint };
-        if (patch.environmentIdOverride !== undefined) {
-          linked.connectEnvironmentIdOverride =
-            patch.environmentIdOverride === null
-              ? undefined
-              : EnvironmentId.make(patch.environmentIdOverride);
+        const gates = authStore.get(state).tokenExchangeGates;
+        if (gate === "hold") {
+          const held = yield* Deferred.make<void>();
+          gates.set(ref.environmentId, held);
+          state.host(ref).setTokenExchangeBehavior({ gate: held });
+          return;
         }
-        if (patch.gate === "hold") {
-          const gate = yield* Deferred.make<void>();
-          linked.connectFault = { kind: "gate", gate };
-          authStore.get(state).relayConnectGates.set(ref.environmentId, gate);
-        } else if (patch.gate === "release") {
-          const gates = authStore.get(state).relayConnectGates;
-          const gate = requireKey(gates, ref.environmentId, "Relay /connect gate");
-          gates.delete(ref.environmentId);
-          linked.connectFault = null;
-          yield* Deferred.succeed(gate, undefined);
-        }
+        const held = requireKey(gates, ref.environmentId, "Token exchange gate");
+        gates.delete(ref.environmentId);
+        state.host(ref).setTokenExchangeBehavior(null);
+        yield* Deferred.succeed(held, undefined);
       }),
     );
-  },
-
-  setCloudState(mode: "signed-out" | "pending"): StoryStep {
-    return doStep(`set cloud account state -> ${mode}`, (state) => {
-      if (mode === "signed-out") state.platform.signOutCloud();
-      else state.platform.setCloudPending();
-    });
   },
 
   rememberCheckedDescriptor(
@@ -270,60 +237,14 @@ export const Auth = {
     );
   },
 
-  setRelayDpop(
-    ref: HostRef,
-    update: null | { readonly accessToken?: string; readonly expiresInMs?: number },
-  ): StoryStep {
-    return doStep(`update cached relay DPoP for ${ref.environmentId}`, (state) =>
-      Effect.gen(function* () {
-        if (update === null) {
-          state.storage.dpopTokens.delete(ref.environmentId);
-          return;
-        }
-        const now = yield* Clock.currentTimeMillis;
-        const cached = state.storage.dpopTokens.get(ref.environmentId);
-        expect(cached).toBeDefined();
-        if (cached === undefined) return;
-        state.storage.dpopTokens.set(
-          ref.environmentId,
-          new TokenStore.RemoteDpopAccessToken({
-            ...cached,
-            ...(update.accessToken === undefined ? {} : { accessToken: update.accessToken }),
-            ...(update.expiresInMs === undefined
-              ? {}
-              : { expiresAtEpochMs: now + update.expiresInMs }),
-          }),
-        );
-      }),
-    );
-  },
-
-  saveRelayToken(ref: HostRef, as: string): StoryStep {
-    return doStep(`save relay DPoP token '${as}' for ${ref.environmentId}`, (state) => {
-      const token = state.storage.dpopTokens.get(ref.environmentId)?.accessToken;
-      if (token === undefined)
-        throw new Error(`No cached relay DPoP token for '${ref.environmentId}'`);
-      authStore.get(state).savedTokens.set(as, token);
-    });
-  },
-
   expectDpopCache(
     ref: HostRef,
     expected: {
-      readonly relayAbsent?: boolean;
-      readonly relaySameAs?: string;
       readonly directRenewedFrom?: string;
       readonly connectionId?: string;
     },
   ): StoryStep {
     return expectStep(`verify cached DPoP state for ${ref.environmentId}`, (state) => {
-      if (expected.relayAbsent === true)
-        expect(state.storage.dpopTokens.has(ref.environmentId)).toBe(false);
-      if (expected.relaySameAs !== undefined) {
-        expect(state.storage.dpopTokens.get(ref.environmentId)?.accessToken).toBe(
-          requireKey(authStore.get(state).savedTokens, expected.relaySameAs, "Saved token"),
-        );
-      }
       if (expected.directRenewedFrom !== undefined) {
         assertDirectDpopRenewed(
           state,
@@ -369,42 +290,22 @@ export const Auth = {
             },
           );
         }
-        case "dpop":
-          return runAuthCall(
-            state.auth().authorizeDpop({
-              expectedEnvironmentId: ref.environmentId,
-              ...(options.directEndpoint === undefined
-                ? {}
-                : { directEndpoint: options.directEndpoint }),
-            }),
-            options.expectFailure,
-            (prepared) => {
-              if (options.expectHttpBaseUrl !== undefined)
-                expect(prepared.httpBaseUrl).toBe(options.expectHttpBaseUrl);
-            },
-          );
         case "dpop-http":
           return runAuthCall(
-            state.auth().authorizeDpopHttp({
-              expectedEnvironmentId: ref.environmentId,
-              ...(options.rejectedAccessToken === undefined
-                ? {}
-                : { rejectedAccessToken: options.rejectedAccessToken }),
-            }),
+            state
+              .auth()
+              .authorizeDirectDpopHttp(directConnection(state, ref), options.rejectedAccessToken),
             options.expectFailure,
             (result) => {
-              const token = result.httpAuthorization.accessToken;
-              const saved = authStore.get(state).savedTokens;
-              if (options.expectTruthyToken === true) expect(token).toBeTruthy();
               if (options.expectSameTokenAs !== undefined) {
-                expect(token).toBe(requireKey(saved, options.expectSameTokenAs, "Saved token"));
-              }
-              if (options.expectDifferentTokenFrom !== undefined) {
-                expect(token).not.toBe(
-                  requireKey(saved, options.expectDifferentTokenFrom, "Saved token"),
+                expect(result.accessToken).toBe(
+                  requireKey(
+                    authStore.get(state).savedTokens,
+                    options.expectSameTokenAs,
+                    "Saved token",
+                  ),
                 );
               }
-              if (options.saveTokenAs !== undefined) saved.set(options.saveTokenAs, token);
             },
           );
       }
@@ -462,7 +363,7 @@ export const Auth = {
                 bearerToken: options.bearerToken ?? "tok",
                 connectionMethod: options.connectionMethod ?? "direct",
               })
-            : state.auth().authorizeDpopHttp({ expectedEnvironmentId: ref.environmentId });
+            : state.auth().authorizeDirectDpopHttp(directConnection(state, ref));
         const fibers = yield* Effect.forEach(Array.from({ length: options.count ?? 1 }), () =>
           call.pipe(Effect.exit, Effect.forkScoped),
         );
@@ -511,8 +412,7 @@ export const Auth = {
         const tokens = exits.map((exit) => {
           expect(Exit.isSuccess(exit)).toBe(true);
           return Exit.isSuccess(exit)
-            ? (exit.value as { readonly httpAuthorization: { readonly accessToken: string } })
-                .httpAuthorization.accessToken
+            ? (exit.value as { readonly accessToken: string }).accessToken
             : "";
         });
         expect(new Set(tokens).size).toBe(1);
@@ -523,31 +423,21 @@ export const Auth = {
     );
   },
 
-  startProactiveRenewal(
-    ref: HostRef,
-    options: { readonly mode: "relay" | "direct"; readonly connectionId?: string },
-  ): StoryStep {
-    return doStep(`start proactive ${options.mode} DPoP renewal on ${ref.environmentId}`, (state) =>
+  startProactiveRenewal(ref: HostRef, options?: { readonly connectionId?: string }): StoryStep {
+    return doStep(`start proactive DPoP renewal on ${ref.environmentId}`, (state) =>
       Effect.gen(function* () {
-        const connectionId = options.connectionId ?? defaultConnectionId(ref);
+        const connectionId = options?.connectionId ?? defaultConnectionId(ref);
         const cred = state.storage.credentials.get(connectionId);
         const expiresAtEpochMs =
-          options.mode === "relay"
-            ? state.storage.dpopTokens.get(ref.environmentId)?.expiresAtEpochMs
-            : cred?._tag === "DpopConnectionCredential"
-              ? cred.expiresAtEpochMs
-              : undefined;
+          cred?._tag === "DpopConnectionCredential" ? cred.expiresAtEpochMs : undefined;
         if (expiresAtEpochMs === undefined) {
-          throw new Error(`No cached ${options.mode} DPoP token for '${ref.environmentId}'`);
+          throw new Error(`No cached DPoP token for '${ref.environmentId}'`);
         }
         yield* state
           .auth()
           .renewDpopBeforeExpiry({
-            expectedEnvironmentId: ref.environmentId,
             expiresAtEpochMs,
-            ...(options.mode === "direct"
-              ? { directConnection: { connectionId, httpBaseUrl: state.host(ref).httpBaseUrl } }
-              : {}),
+            directConnection: { connectionId, httpBaseUrl: state.host(ref).httpBaseUrl },
           })
           .pipe(Effect.forkScoped);
         yield* Effect.yieldNow;
@@ -576,7 +466,6 @@ export const Auth = {
       readonly tokenExchangesDelta?: number;
       readonly tokenExchangesGreaterThan?: number;
       readonly hostHttpRequestsDelta?: number;
-      readonly relayConnectsDelta?: number;
       readonly socketsDelta?: number;
       readonly origin?: string;
     },
@@ -603,25 +492,5 @@ export const Auth = {
         );
       }
     });
-  },
-
-  expectRegistryState(expected: {
-    readonly present?: ReadonlyArray<HostRef>;
-    readonly absent?: ReadonlyArray<HostRef>;
-    readonly removedTombstones?: ReadonlyArray<HostRef>;
-    readonly removedTombstonesEmpty?: boolean;
-  }): StoryStep {
-    return expectStep("verify registry entries and removal tombstones", (state) =>
-      Effect.gen(function* () {
-        const entries = yield* SubscriptionRef.get(state.registry().entries);
-        for (const ref of expected.present ?? []) expect(entries.has(ref.environmentId)).toBe(true);
-        for (const ref of expected.absent ?? []) expect(entries.has(ref.environmentId)).toBe(false);
-        for (const ref of expected.removedTombstones ?? []) {
-          expect(state.storage.removedEnvs.has(ref.environmentId)).toBe(true);
-        }
-        if (expected.removedTombstonesEmpty === true)
-          expect(state.storage.removedEnvs.size).toBe(0);
-      }),
-    );
   },
 };

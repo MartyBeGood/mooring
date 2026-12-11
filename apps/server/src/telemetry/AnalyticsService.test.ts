@@ -13,7 +13,6 @@ it.effect("records nothing, sends nothing and writes nothing", () =>
     const analytics = yield* AnalyticsService.AnalyticsService;
     assert.isFalse(yield* analytics.record("server.boot.heartbeat", { threadCount: 1 }));
     assert.isFalse(yield* analytics.record("agent.feedback", {}, { anonymous: true }));
-    yield* analytics.recordOwners([{ source: "device", ownerId: "a".repeat(64) }], "client");
     yield* analytics.flush;
   }).pipe(Effect.provide(AnalyticsService.layer)),
 );

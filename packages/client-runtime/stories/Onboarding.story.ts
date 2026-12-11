@@ -5,7 +5,7 @@ import * as Story from "../testkit/story/Story.ts";
 
 const { Auth, Connection, Onboarding } = Story;
 
-describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
+describe("Spec: Onboarding, Pairing, and SSH", () => {
   it.effect(
     "negotiates DPoP pairing with restricted scopes, adds multi-route LAN pairing, and normalizes bearer URL updates",
     () => {
@@ -126,48 +126,6 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
   );
 
   it.effect(
-    "upgrades learned LAN route via pairDirectly and revokes pairing link on wrong-machine impersonation",
-    () => {
-      const relayHost = Story.Host.define("env-pair-relay", {
-        label: "Relay Studio",
-        httpBaseUrl: "https://relay-studio.example.test",
-        aliasOrigins: ["http://192.168.1.44:3773"],
-        dpopEnabled: true,
-        capabilities: {
-          repositoryIdentity: true,
-          connectionProbe: true,
-          accessTokenRenewal: true,
-          sessionKeyPairing: true,
-        },
-      });
-
-      return Story.make({
-        name: "pair-directly-over-t3-connect",
-        initialCloudAccount: { accountId: "account-1" },
-        hosts: [relayHost],
-      })(
-        Story.Relay.linkHost(relayHost, { httpBaseUrl: "https://relay-studio.example.test" }),
-        Story.Client.registerRelay(relayHost),
-        Story.Client.awaitConnected(relayHost, { minGeneration: 1 }),
-        Connection.pushDiscovery(relayHost, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.44:3773", kind: "lan" }],
-        }),
-        Story.settle(12),
-
-        Auth.setIdentity(relayHost, "someone-else", { origin: "http://192.168.1.44:3773" }),
-        Onboarding.pairDirectly(relayHost, {
-          expectFailure: true,
-          expectRevokedPairingLinks: ["link-1"],
-        }),
-
-        Auth.setIdentity(relayHost, null, { origin: "http://192.168.1.44:3773" }),
-        Onboarding.pairDirectly(relayHost),
-        Onboarding.expectRoutes(relayHost, { pairedOverConnect: true }),
-      );
-    },
-  );
-
-  it.effect(
     "rolls back mismatched SSH provision and connects after 4-minute slow prepare rotating bearer token",
     () => {
       const sshHost = Story.Host.define("env-ssh-1", {
@@ -251,8 +209,7 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         Connection.expectEntry(sshHost, { prRoutingPermission: "off" }),
         Onboarding.expectStorage(sshHost, { sshProfileHostname: "renamed-devbox.internal" }),
 
-        // Explicit removal deletes profile, credential, DPoP cache, and calls ssh.disconnect.
-        Onboarding.seedStaleDpopToken(sshHost),
+        // Explicit removal deletes profile and credential, and calls ssh.disconnect.
         Story.Client.remove(sshHost),
         Onboarding.expectStorage(sshHost, { removedCleanly: { expectedSshDisconnects: 1 } }),
       );
@@ -316,138 +273,6 @@ describe("Spec: Onboarding, Pairing, SSH, and Direct Pairing", () => {
         }),
         Onboarding.registerSsh({ alias: "legacy-ssh", expectFailure: true }),
         Onboarding.expectSsh({ tunnelClaims: [false] }),
-      );
-    },
-  );
-
-  it.effect(
-    "refuses pairDirectly without minting pairing tokens when sessionKeyPairing is absent or manual route is active",
-    () => {
-      const hybridHost = Story.Host.define("env-hybrid", {
-        label: "Hybrid Box",
-        httpBaseUrl: "https://hybrid-relay.example.test",
-        aliasOrigins: ["http://192.168.1.88:3773", "http://192.168.1.98:3773"],
-        dpopEnabled: true,
-        capabilities: {
-          repositoryIdentity: true,
-          connectionProbe: true,
-          accessTokenRenewal: true,
-          sessionKeyPairing: true,
-        },
-      });
-
-      return Story.make({
-        name: "pair-directly-security-boundaries",
-        initialCloudAccount: { accountId: "account-1" },
-        hosts: [hybridHost],
-      })(
-        Story.Relay.linkHost(hybridHost, { httpBaseUrl: "https://hybrid-relay.example.test" }),
-        Story.Client.registerRelay(hybridHost),
-        Story.Client.awaitConnected(hybridHost, { minGeneration: 1 }),
-        Connection.pushDiscovery(hybridHost, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.88:3773", kind: "lan" }],
-        }),
-        Story.settle(12),
-
-        // Host without sessionKeyPairing capability refuses pairDirectly without minting a token.
-        Story.Host.configure(hybridHost, "disable sessionKeyPairing", (h) => {
-          h.descriptor = {
-            ...h.descriptor,
-            capabilities: { ...h.descriptor.capabilities, sessionKeyPairing: false },
-          };
-        }),
-        Story.advance("7 seconds"),
-        Story.Client.reconnect(hybridHost),
-        Onboarding.pairDirectly(hybridHost, { expectFailure: true, expectZeroPairingMints: true }),
-
-        // Active manual bearer route also refuses pairDirectly without minting a token.
-        Story.Host.configure(hybridHost, "enable sessionKeyPairing", (h) => {
-          h.descriptor = {
-            ...h.descriptor,
-            capabilities: { ...h.descriptor.capabilities, sessionKeyPairing: true },
-          };
-        }),
-        Story.Client.registerBearer(hybridHost, {
-          connectionId: `bearer:manual:${hybridHost.environmentId}`,
-          httpBaseUrl: "http://192.168.1.98:3773",
-          wsBaseUrl: "ws://192.168.1.98:3773",
-          bearerToken: "manual-tok",
-          label: "Hybrid Box",
-        }),
-        Story.Client.awaitConnected(hybridHost),
-        Onboarding.pairDirectly(hybridHost, { expectFailure: true, expectZeroPairingMints: true }),
-      );
-    },
-  );
-
-  it.effect(
-    "preserves manual routes on hybrid sign-out, removes t3-connect paired env, and rejects stale directPairing generations",
-    () => {
-      const hybridHost = Story.Host.define("env-hybrid", {
-        label: "Hybrid Box",
-        httpBaseUrl: "https://hybrid-relay.example.test",
-        aliasOrigins: ["http://192.168.1.98:3773"],
-        dpopEnabled: true,
-        capabilities: {
-          repositoryIdentity: true,
-          connectionProbe: true,
-          accessTokenRenewal: true,
-          sessionKeyPairing: true,
-        },
-      });
-      const pairedConnectHost = Story.Host.define("env-paired-connect", {
-        label: "Paired-Over-Connect",
-        httpBaseUrl: "https://paired-connect.example.test",
-        aliasOrigins: ["http://192.168.1.89:3773"],
-        dpopEnabled: true,
-        capabilities: {
-          repositoryIdentity: true,
-          connectionProbe: true,
-          accessTokenRenewal: true,
-          sessionKeyPairing: true,
-        },
-      });
-
-      return Story.make({
-        name: "hybrid-signout-and-stale-direct-pairing",
-        initialCloudAccount: { accountId: "account-1" },
-        hosts: [hybridHost, pairedConnectHost],
-      })(
-        Story.Relay.linkHost(hybridHost, { httpBaseUrl: "https://hybrid-relay.example.test" }),
-        Story.Relay.linkHost(pairedConnectHost, {
-          httpBaseUrl: "https://paired-connect.example.test",
-        }),
-        Story.Client.registerRelay(hybridHost),
-        Story.Client.registerBearer(hybridHost, {
-          connectionId: `bearer:manual:${hybridHost.environmentId}`,
-          httpBaseUrl: "http://192.168.1.98:3773",
-          wsBaseUrl: "ws://192.168.1.98:3773",
-          bearerToken: "manual-tok",
-          label: "Hybrid Box",
-        }),
-        Story.Client.registerRelay(pairedConnectHost),
-        Story.Client.awaitConnected(pairedConnectHost, { minGeneration: 1 }),
-        Connection.pushDiscovery(pairedConnectHost, {
-          directEndpoints: [{ httpBaseUrl: "http://192.168.1.89:3773", kind: "lan" }],
-        }),
-        Story.settle(12),
-        Onboarding.rememberRelayGeneration(pairedConnectHost, "before-signout"),
-        Onboarding.pairDirectly(pairedConnectHost),
-
-        Story.Relay.signOut(),
-        Connection.expectEntry(pairedConnectHost, { present: false }),
-        Onboarding.expectRoutes(hybridHost, {
-          includes: ["BearerConnectionTarget"],
-          excludes: ["RelayConnectionTarget"],
-        }),
-
-        Story.Relay.signIn("account-1"),
-        Story.Client.registerRelay(pairedConnectHost),
-        Onboarding.expectStaleDirectPairingRejected(pairedConnectHost, {
-          rememberedKey: "before-signout",
-          httpBaseUrl: "http://192.168.1.89:3773",
-          wsBaseUrl: "ws://192.168.1.89:3773",
-        }),
       );
     },
   );
