@@ -34,6 +34,15 @@ The fork's invariants in this file win over AGENTS.md where they conflict.
 - Upstream's release and preview pipelines (`release.yml`, `release-desktop.yml`, `web-preview.yml`, `desktop-macos-preview*.yml`, AUR, mobile, relay) are deleted with the `.github/scripts` that only they used. They publish to npm, AUR, Vercel and upstream's update channels. The fork's own release workflow comes with the branding patch.
 - References to deleted paths in lint globs, `.gitignore`, CI sparse-checkout patterns, `scripts/check-changed.ts`, `.github/scripts/ci-changes.cjs`, `pnpm-workspace.yaml` `allowedVersions`, oxlint rule fixtures and prose docs are left in place on purpose to keep the rebase diff small.
 
+### fork: fix server tests on macOS
+
+Upstream CI runs the server suite on Linux only, so these macOS-only failures never show there.
+
+- macOS `TMPDIR` is a `/var` symlink to `/private/var`, so tests comparing `os.tmpdir()` paths with resolved ones failed; `apps/server/src/testUtils/tmpdir.setup.ts` resolves `TMPDIR` before every server test file.
+- The Git lane test in `GitVcsDriverCore.test.ts` waited with `TestClock.adjust`, which does not wait for the real filesystem I/O that resolves git on macOS before each spawn; it now takes the six expected starts from its queue.
+- The checkpoint bulk staging tests in `GitVcsDriver.test.ts` looked for the bulk-checkin pack in `<objdir>/pack`, but the `core.fsyncMethod=batch` that macOS checkpoints use nests it in a `tmp_objdir-bulk-fsync-*` directory; they now search the private object directory recursively.
+- On a macOS-hosted server (the desktop's local backend), detached CLI jobs that are Apple binaries are not stopped when a session closes. Still failing on macOS 27.2.1: `ClaudeAgentSdkQueryRunner.test.ts` › "stops a job the CLI detached before a poll saw it when the session closes". `ps -E` hides the launch environment of Apple platform binaries, so `withMarker` in `ClaudeAdapterV2.ts` cannot find detached CLI jobs when the server runs on macOS; Linux remotes are unaffected.
+
 ## Rebasing onto a new upstream tag
 
 Run the redelete script and `vp i` after every rebase, including a clean one, because upstream may add new files under deleted directories.
