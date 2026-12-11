@@ -53,7 +53,6 @@ export class NoRunningServerError extends Schema.TaggedError<NoRunningServerErro
     checkedStatePaths: Schema.Array(Schema.String),
     inLinkedWorktree: Schema.Boolean,
     serveCommand: Schema.String,
-    connectCommand: Schema.String,
   },
 ) {
   override get message(): string {
@@ -63,7 +62,7 @@ export class NoRunningServerError extends Schema.TaggedError<NoRunningServerErro
       ...(this.inLinkedWorktree
         ? ["In a linked worktree, pass --base-dir to pair with a server outside it."]
         : []),
-      `Start one with \`${this.serveCommand}\`, or connect this machine with T3 Connect: \`${this.connectCommand}\`.`,
+      `Start one with \`${this.serveCommand}\`.`,
     ].join("\n");
   }
 }
@@ -210,7 +209,6 @@ const discoverPairTarget = Effect.fn("pair.discoverPairTarget")(function* (
     checkedStatePaths,
     inLinkedWorktree,
     serveCommand: (yield* resolveHostCliCommand("serve", baseDirArgs)).command,
-    connectCommand: (yield* resolveHostCliCommand("connect", baseDirArgs)).command,
   });
 });
 
@@ -260,8 +258,6 @@ const makePairServerConfig = Effect.fn(function* (input: {
     resourceMonitorPath: undefined,
     autoBootstrapProjectFromCwd: false,
     logWebSocketEvents: false,
-    tailscaleServeEnabled: false,
-    tailscaleServePort: 443,
   });
 });
 
@@ -342,9 +338,7 @@ export const pairCommand = Command.make("pair", {
           "This URL is only reachable from this machine. To reach it from your other devices, run `t3 up`.",
         );
       } else if (target.state.privateNetworkOnly) {
-        notes.push(
-          "This URL works only from this machine's local network. From elsewhere, use T3 Connect.",
-        );
+        notes.push("This URL works only from this machine's local network.");
       }
       if (target.variant === "dev" && target.state.devUrl === undefined) {
         notes.push(

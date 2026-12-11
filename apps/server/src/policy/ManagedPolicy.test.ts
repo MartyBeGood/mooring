@@ -77,6 +77,33 @@ it.layer(NodeServices.layer)("ManagedPolicy.load", (it) => {
     }),
   );
 
+  it.effect("accepts a policy that still sets limits.connect", () =>
+    Effect.gen(function* () {
+      const policy = yield* loadFrom(
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: { connect: false, clients: ["desktop", "remote"] },
+        }),
+      );
+      assert.deepEqual(policy.summary?.limits, { clients: ["desktop", "remote"] });
+      assert.isUndefined(ManagedPolicy.deniedBy(policy, "webhookTasks"));
+    }),
+  );
+
+  it.effect("accepts a policy that still locks requireConnectDeviceApproval", () =>
+    Effect.gen(function* () {
+      const policy = yield* loadFrom(
+        JSON.stringify({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          settings: { requireConnectDeviceApproval: { value: true, locked: true } },
+        }),
+      );
+      assert.equal(policy.summary?.organization, "Example Corp");
+    }),
+  );
+
   it.effect("refuses files it cannot fully enforce", () =>
     Effect.gen(function* () {
       const base = { schemaVersion: 1, organization: "Example Corp" };

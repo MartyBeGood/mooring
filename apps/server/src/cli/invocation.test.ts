@@ -4,10 +4,23 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
+import { makeCli } from "../binCli.ts";
 import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
 import { resolveRootCliCommand, resolveServerInstallation } from "./invocation.ts";
+
+const subcommandNames = (command: Command.Command.Any) =>
+  command.subcommands.flatMap((group) => group.commands.map((child) => child.name));
+
+it("has no connect command", () => {
+  const root = makeCli();
+  expect(subcommandNames(root)).not.toContain("connect");
+  const auth = root.subcommands.flatMap((group) => group.commands).find((c) => c.name === "auth");
+  expect(auth).toBeDefined();
+  expect(subcommandNames(auth!)).not.toContain("connect-device");
+});
 
 it.layer(NodeServices.layer)("root CLI commands", (it) => {
   const rootCommand = (input: {
