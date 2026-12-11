@@ -8,14 +8,11 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import type { ServerDirectEndpoint } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import { HttpServer } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as NetAddress from "effect/net/NetAddress";
-import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
@@ -308,78 +305,6 @@ describe("headlessServeOutput", () => {
     Effect.gen(function* () {
       const { text, issued, issuedCredentials } = yield* output(false);
       expect(issued).toBe(1);
-      expectIssuedCredentialInOutput(text, "http://127.0.0.1:3773", issuedCredentials);
-    }),
-  );
-
-  it.effect("prints the Tailscale Serve address when Serve publishes this server", () =>
-    Effect.gen(function* () {
-      const servedUrl = "https://devbox.tail1234.ts.net:8443";
-      const issuedCredentials: Array<string> = [];
-      const text = yield* headlessServeOutput({ serviceManaged: false }).pipe(
-        Effect.provide(
-          layerHeadlessServe({
-            configOverrides: { tailscaleServeEnabled: true, tailscaleServePort: 8443 },
-            resolveEndpoints: () => Effect.succeed([{ kind: "tailnet", httpBaseUrl: servedUrl }]),
-            onCredentialIssued: (credential) => void issuedCredentials.push(credential),
-          }),
-        ),
-      );
-      expectIssuedCredentialInOutput(text, servedUrl, issuedCredentials);
-    }),
-  );
-
-  const serveOutput = (awaitTailscaleServePublished: Effect.Effect<boolean>) =>
-    Effect.gen(function* () {
-      const servedUrl = "https://devbox.tail1234.ts.net:8443/";
-      let resolved = 0;
-      const issuedCredentials: Array<string> = [];
-      const fiber = yield* headlessServeOutput({
-        serviceManaged: false,
-        awaitTailscaleServePublished,
-      }).pipe(
-        Effect.provide(
-          layerHeadlessServe({
-            configOverrides: { tailscaleServeEnabled: true, tailscaleServePort: 8443 },
-            resolveEndpoints: () =>
-              Effect.sync(() => {
-                resolved += 1;
-                return [{ kind: "tailnet", httpBaseUrl: servedUrl }];
-              }),
-            onCredentialIssued: (credential) => void issuedCredentials.push(credential),
-          }),
-        ),
-        Effect.forkChild({ startImmediately: true }),
-      );
-      return { fiber, resolved: () => resolved, issuedCredentials };
-    });
-
-  it.effect("waits for Tailscale Serve setup before reading the Serve address", () =>
-    Effect.gen(function* () {
-      const published = yield* Deferred.make<boolean>();
-      const { fiber, resolved, issuedCredentials } = yield* serveOutput(Deferred.await(published));
-      // Longer than any wait the output could give up after: only setup ending releases it.
-      yield* TestClock.adjust("10 minutes");
-      expect(fiber.pollUnsafe()).toBeUndefined();
-      expect(resolved()).toBe(0);
-
-      yield* Deferred.succeed(published, true);
-      const text = yield* Fiber.join(fiber);
-      expect(text).toContain("Connection string: https://devbox.tail1234.ts.net:8443\n");
-      expectIssuedCredentialInOutput(
-        text,
-        "https://devbox.tail1234.ts.net:8443",
-        issuedCredentials,
-      );
-      expect(text).not.toContain("plain HTTP");
-    }),
-  );
-
-  it.effect("prints the bound address when Tailscale Serve setup did not publish", () =>
-    Effect.gen(function* () {
-      const { fiber, resolved, issuedCredentials } = yield* serveOutput(Effect.succeed(false));
-      const text = yield* Fiber.join(fiber);
-      expect(resolved()).toBe(0);
       expectIssuedCredentialInOutput(text, "http://127.0.0.1:3773", issuedCredentials);
     }),
   );

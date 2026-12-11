@@ -46,10 +46,7 @@ type DiscoveryPayload = Extract<
   { readonly type: "discoveryUpdated" }
 >["payload"];
 
-type OAuthTokenBehavior =
-  | "ok"
-  | "hang"
-  | { readonly kind: "approval-pending"; readonly traceId: string };
+type OAuthTokenBehavior = "ok" | "hang";
 
 interface HostConnectionContext {
   rememberedSocketCount: number | undefined;
@@ -122,21 +119,7 @@ export const Connection = {
     return doStep(`set /oauth/token behavior on ${box.environmentId}`, (state) => {
       const host = state.host(box);
       if (behavior === "ok") host.setHttpHandler("/oauth/token", undefined);
-      else if (behavior === "hang") host.setHttpHandler("/oauth/token", () => Effect.never);
-      else {
-        host.setHttpHandler("/oauth/token", () =>
-          Effect.succeed(
-            Response.json(
-              {
-                _tag: "EnvironmentConnectApprovalPendingError",
-                code: "connect_approval_pending",
-                traceId: behavior.traceId,
-              },
-              { status: 403 },
-            ),
-          ),
-        );
-      }
+      else host.setHttpHandler("/oauth/token", () => Effect.never);
     });
   },
 
@@ -145,7 +128,6 @@ export const Connection = {
     options?: {
       readonly protocolVersion?: number;
       readonly serverVersion?: string;
-      readonly syncRelayCheckedAt?: string;
     },
   ): StoryStep {
     return doStep(`upgrade protocol descriptor on ${box.environmentId}`, (state) => {
@@ -156,13 +138,6 @@ export const Connection = {
         ...(options?.serverVersion === undefined ? {} : { serverVersion: options.serverVersion }),
       };
       host.descriptor = upgraded;
-      if (options?.syncRelayCheckedAt !== undefined) {
-        const linked = state.relay.environments.get(box.environmentId);
-        if (linked === undefined)
-          throw new Error(`Relay has no linked host '${box.environmentId}'`);
-        linked.descriptor = upgraded;
-        linked.checkedAt = options.syncRelayCheckedAt;
-      }
     });
   },
 
@@ -657,7 +632,6 @@ export const Connection = {
   expectTransport(
     box: HostRef,
     expected: {
-      readonly relayConnectCalls?: number;
       readonly socketCount?: number;
       readonly minSocketCount?: number;
       readonly socketCountUnchanged?: boolean;
@@ -672,8 +646,6 @@ export const Connection = {
   ): StoryStep {
     return expectStep(`${box.environmentId} transport counters`, (state) => {
       const host = state.host(box);
-      if (expected.relayConnectCalls !== undefined)
-        expect(state.relay.connectCalls).toHaveLength(expected.relayConnectCalls);
       if (expected.socketCount !== undefined)
         expect(host.sockets).toHaveLength(expected.socketCount);
       if (expected.minSocketCount !== undefined)

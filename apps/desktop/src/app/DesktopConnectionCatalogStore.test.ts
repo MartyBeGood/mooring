@@ -131,7 +131,7 @@ describe("DesktopConnectionCatalogStore", () => {
     ),
   );
 
-  it.effect("migrates legacy relay, SSH, bearer profile, and credential data", () =>
+  it.effect("drops relay-managed records and keeps the rest", () =>
     withStore(
       Effect.gen(function* () {
         const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
@@ -147,6 +147,52 @@ describe("DesktopConnectionCatalogStore", () => {
             lastConnectedAt: null,
             relayManaged: { relayUrl: "https://relay-control.example.com/" },
           },
+          {
+            environmentId: EnvironmentId.make("ssh-environment"),
+            label: "SSH",
+            httpBaseUrl: "http://127.0.0.1:41773/",
+            wsBaseUrl: "ws://127.0.0.1:41773/",
+            createdAt: "2026-06-02T00:00:00.000Z",
+            lastConnectedAt: null,
+            desktopSsh: {
+              alias: "devbox",
+              hostname: "devbox.example.com",
+              username: null,
+              port: null,
+            },
+          },
+        ];
+        yield* fileSystem.makeDirectory(environment.stateDir, { recursive: true });
+        yield* fileSystem.writeFileString(
+          environment.savedEnvironmentRegistryPath,
+          yield* encodeLegacySavedEnvironments({ version: 1, records }),
+        );
+
+        const migrated = yield* store.get;
+        assert.isTrue(Option.isSome(migrated));
+        if (Option.isNone(migrated)) {
+          return;
+        }
+        const catalog = yield* decodeConnectionCatalog(migrated.value);
+        assert.deepStrictEqual(
+          catalog.targets.map((target) => [target._tag, target.environmentId]),
+          [["SshConnectionTarget", EnvironmentId.make("ssh-environment")]],
+        );
+        assert.deepStrictEqual(
+          catalog.profiles.map((profile) => profile.connectionId),
+          ["ssh:ssh-environment"],
+        );
+      }),
+    ),
+  );
+
+  it.effect("migrates legacy SSH, bearer profile, and credential data", () =>
+    withStore(
+      Effect.gen(function* () {
+        const store = yield* DesktopConnectionCatalogStore.DesktopConnectionCatalogStore;
+        const environment = yield* DesktopEnvironment.DesktopEnvironment;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const records: readonly PersistedSavedEnvironmentRecord[] = [
           {
             environmentId: EnvironmentId.make("ssh-environment"),
             label: "SSH",
@@ -196,17 +242,12 @@ describe("DesktopConnectionCatalogStore", () => {
         const catalog = yield* decodeConnectionCatalog(migrated.value);
 
         assert.deepInclude(catalog.targets[0], {
-          _tag: "RelayConnectionTarget",
-          environmentId: EnvironmentId.make("relay-environment"),
-          label: "Relay",
-        });
-        assert.deepInclude(catalog.targets[1], {
           _tag: "SshConnectionTarget",
           environmentId: EnvironmentId.make("ssh-environment"),
           label: "SSH",
           connectionId: "ssh:ssh-environment",
         });
-        assert.deepInclude(catalog.targets[2], {
+        assert.deepInclude(catalog.targets[1], {
           _tag: "BearerConnectionTarget",
           environmentId: EnvironmentId.make("bearer-environment"),
           label: "Bearer",

@@ -1,7 +1,6 @@
 import {
   BearerConnectionTarget,
   PrimaryConnectionTarget,
-  RelayConnectionTarget,
   type PreparedConnection,
 } from "@t3tools/client-runtime/connection";
 import {
@@ -29,7 +28,7 @@ import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 vi.mock(import("../../speech/useEnvironmentSpeechInput"), { spy: true });
 vi.mock(import("../../state/session"), { spy: true });
 
-// The real connection runtime authorizes relay requests with a signed-in cloud session.
+// The real connection runtime renews a direct DPoP token with the host before each request.
 vi.mock("../../connection/runtime", async () => {
   const [{ ManagedRelay }, rpc, { RemoteEnvironmentAuthorization }, { Atom }, Effect, Layer] =
     await Promise.all([
@@ -49,16 +48,12 @@ vi.mock("../../connection/runtime", async () => {
           createProof: () => Effect.succeed("proof"),
         }),
         Layer.mock(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization, {
-          authorizeDpopHttp: ({ expectedEnvironmentId }) =>
+          authorizeDirectDpopHttp: (directConnection) =>
             Effect.succeed({
-              environmentId: expectedEnvironmentId,
-              label: "MacBook Pro",
-              httpBaseUrl: window.location.origin,
-              httpAuthorization: {
-                _tag: "Dpop",
-                accessToken: "relay-access-token",
-                expiresAtEpochMs: 4_102_444_800_000,
-              },
+              _tag: "Dpop",
+              accessToken: "renewed-access-token",
+              expiresAtEpochMs: 4_102_444_800_000,
+              directConnection,
             }),
         }),
       ),
@@ -515,11 +510,12 @@ it("treats a silent model test as a quiet note, not an error to retry", async ()
 });
 
 it.each([{ tier: "cpu", legacy: false }] as const)(
-  "loads relay models using the server tier $tier (legacy: $legacy)",
+  "loads DPoP-authorized remote models using the server tier $tier (legacy: $legacy)",
   async ({ tier, legacy }) => {
-    const target = new RelayConnectionTarget({
-      environmentId: EnvironmentId.make("voice-relay"),
+    const target = new BearerConnectionTarget({
+      environmentId: EnvironmentId.make("voice-remote"),
       label: "MacBook Pro",
+      connectionId: "voice-remote",
     });
     const prepared = {
       environmentId: target.environmentId,
@@ -530,6 +526,10 @@ it.each([{ tier: "cpu", legacy: false }] as const)(
         _tag: "Dpop" as const,
         accessToken: "stale-access-token",
         expiresAtEpochMs: 4_102_444_800_000,
+        directConnection: {
+          connectionId: target.connectionId,
+          httpBaseUrl: window.location.origin,
+        },
       },
       target,
     };
@@ -617,7 +617,7 @@ it.each([{ tier: "cpu", legacy: false }] as const)(
     );
     await vi.waitFor(() => expect(authorizations.length + notify.mock.calls.length).not.toBe(0));
     expect(notify).not.toHaveBeenCalled();
-    expect(authorizations).toEqual(["DPoP relay-access-token"]);
+    expect(authorizations).toEqual(["DPoP renewed-access-token"]);
     await userEvent.click(screen.getByRole("button", { name: "Advanced", exact: true }));
     const region = screen.getByRole("region", { name: "Transcription models" });
     await vi.waitFor(() => expect(region.element().textContent).toContain("CPU pick"));
