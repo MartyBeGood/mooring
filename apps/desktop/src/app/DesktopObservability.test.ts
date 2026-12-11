@@ -263,22 +263,26 @@ describe("DesktopObservability", () => {
     ),
   );
 
-  it.effect("stops every export when the OpenTelemetry SDK is disabled", () => {
+  it.effect("never exports, whatever endpoints are configured", () => {
     const requests: Array<ExportedRequest> = [];
+    const collector = "http://collector.test";
     return Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const baseDir = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "t3-desktop-observability-test-",
       });
-      const layerEnvironment = layerEnvironmentFor(baseDir);
+      const layerEnvironment = layerEnvironmentFor(baseDir, true, {
+        T3CODE_OTLP_TRACES_URL: `${collector}/v1/traces`,
+        T3CODE_OTLP_LOGS_URL: `${collector}/v1/logs`,
+      });
       yield* writeObservabilitySettings(layerEnvironment, {
-        otlpTracesUrl: "https://settings.example.com/v1/traces",
-        otlpLogsUrl: "https://settings.example.com/v1/logs",
+        otlpTracesUrl: `${collector}/v1/traces`,
+        otlpLogsUrl: `${collector}/v1/logs`,
       });
 
       yield* Effect.scoped(
-        Effect.logInfo("desktop log stays local when disabled").pipe(
-          Effect.withSpan("desktop-disabled-test"),
+        Effect.logInfo("desktop log stays local").pipe(
+          Effect.withSpan("desktop-no-export-test"),
           Effect.provide(DesktopObservability.layer.pipe(Layer.provideMerge(layerEnvironment))),
         ),
       );
@@ -290,7 +294,9 @@ describe("DesktopObservability", () => {
         Layer.mergeAll(
           NodeServices.layer,
           layerCollector(requests),
-          ConfigProvider.layer(ConfigProvider.fromEnv({ env: { OTEL_SDK_DISABLED: "true" } })),
+          ConfigProvider.layer(
+            ConfigProvider.fromEnv({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: collector } }),
+          ),
         ),
       ),
     );
