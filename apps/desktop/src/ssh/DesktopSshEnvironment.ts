@@ -4,8 +4,12 @@ import type {
   DesktopSshEnvironmentTarget,
   DesktopSshEnvironmentEnsureOptions,
 } from "@t3tools/contracts";
-import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
 import * as NetService from "@t3tools/shared/Net";
+import {
+  SERVER_ARCHIVE_CHECKSUMS_FILE,
+  SERVER_ARCHIVES_RESOURCE_DIR,
+  serverArchiveChecksums,
+} from "@t3tools/shared/serverArchives";
 import * as SshAuth from "@t3tools/ssh/auth";
 import { resolveSshTarget } from "@t3tools/ssh/command";
 import { discoverSshHosts } from "@t3tools/ssh/config";
@@ -82,23 +86,46 @@ export interface DesktopSshEnvironmentLayerOptions {
   readonly resolveLauncherId?: Effect.Effect<string | null>;
 }
 
-export const resolveDesktopSshCliRunner = (
+// Null when the build bundles no archives for this version; launching then fails with a clear message.
+export const readBundledServerArchives = Effect.fn("desktop.ssh.readBundledServerArchives")(
+  function* (resourcesPath: string, version: string) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = path.join(resourcesPath, SERVER_ARCHIVES_RESOURCE_DIR);
+    const sha256sums = yield* fileSystem
+      .readFileString(path.join(directory, SERVER_ARCHIVE_CHECKSUMS_FILE))
+      .pipe(
+        Effect.catchIf(
+          (cause) => cause.reason._tag === "NotFound",
+          () => Effect.succeed(null),
+        ),
+      );
+    if (sha256sums === null) return null;
+    const checksums = serverArchiveChecksums(version, sha256sums);
+    return checksums.size === 0 ? null : { directory, checksums };
+  },
+  Effect.catch((cause) =>
+    Effect.logWarning("failed to read the bundled server archives", { cause }).pipe(
+      Effect.as(null),
+    ),
+  ),
+);
+
+export const resolveDesktopSshCliRunner = Effect.fn("desktop.ssh.resolveCliRunner")(function* (
   environment: DesktopEnvironment.DesktopEnvironment["Service"],
-  env: NodeJS.ProcessEnv,
-): SshTunnel.RemoteT3RunnerOptions => {
+) {
   const devRemoteEntryPath = Option.getOrUndefined(environment.devRemoteT3ServerEntryPath);
   if (environment.isDevelopment && devRemoteEntryPath !== undefined) {
     return {
       nodeScriptPath: devRemoteEntryPath,
       nodeEngineRange: serverPackageJson.engines.node,
-    };
+    } satisfies SshTunnel.RemoteT3RunnerOptions;
   }
-  const releaseBaseUrl = env[CLI_RELEASE_BASE_URL_ENV]?.trim() || undefined;
   return {
     archiveVersion: environment.appVersion,
-    ...(releaseBaseUrl === undefined ? {} : { releaseBaseUrl }),
-  };
-};
+    archives: yield* readBundledServerArchives(environment.resourcesPath, environment.appVersion),
+  } satisfies SshTunnel.RemoteT3RunnerOptions;
+});
 
 // Remote servers record this ID as their owner, so it has to outlive restarts,
 // updates and edits to a saved connection. Without a stored one there is none.

@@ -8,12 +8,16 @@ import type {
   DesktopSshEnvironmentTarget,
 } from "@t3tools/contracts";
 import { waitForHttpReady as waitForHttpReadyShared } from "@t3tools/shared/httpReadiness";
-import { cliReleaseDownloadBaseUrl } from "@t3tools/shared/cliRelease";
-import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as NetService from "@t3tools/shared/Net";
 import { extractJsonObject, fromLenientJson } from "@t3tools/shared/schemaJson";
 import { satisfiesSemverRange } from "@t3tools/shared/semver";
+import {
+  isRemoteServerArchiveKey,
+  REMOTE_SERVER_ARCHIVE_KEYS,
+  serverArchiveFileName,
+  type RemoteServerArchiveKey,
+} from "@t3tools/shared/serverArchives";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -69,13 +73,11 @@ const REMOTE_LAUNCH_BASE_TIMEOUT_MS = 90_000;
 // Matches the node-script launch command's ssh run without the launch lock wait.
 const SSH_TUNNEL_CONNECT_TIMEOUT_MS = REMOTE_LAUNCH_BASE_TIMEOUT_MS;
 const SSH_TUNNEL_FORWARD_PROBE_INTERVAL_MS = 100;
-// Cold archive launches download and extract ~70 MB and may wait on an install lock.
-// Lock waits must outlast both downloads and extraction; SSH must outlast install or wait plus readiness.
-// Leave slack for verification and extraction, which have no timeout.
-const REMOTE_ARCHIVE_CHECKSUMS_SECONDS = 30;
-const REMOTE_ARCHIVE_DOWNLOAD_SECONDS = 240;
+// Cold archive launches verify and extract an uploaded ~70 MB archive and may wait on an install lock.
+// Lock waits must outlast verification and extraction, which have no timeout; SSH must outlast install or wait plus readiness.
 const REMOTE_ARCHIVE_LOCK_WAIT_SECONDS = 360;
 const REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS = 900_000;
+const REMOTE_ARCHIVE_UPLOAD_TIMEOUT_MS = 600_000;
 const REMOTE_REUSE_READY_TIMEOUT_MS = 2_000;
 const REMOTE_PID_EXIT_WAIT_MS = 2_000;
 // The server answers HTTP before it writes server-runtime.json, which is how
@@ -110,11 +112,21 @@ const REMOTE_LAUNCH_TIMEOUT_MS =
   REMOTE_OWNER_WAIT_MS +
   REMOTE_LAUNCH_BASE_TIMEOUT_MS;
 
+// Every remote file Mooring reads or writes lives here, never under an upstream ~/.t3.
+export const REMOTE_HOME = "$HOME/.local/state/mooring";
+// The runner exits with this status, after printing `mooring-install-needed <key>`, when the archive must be uploaded first.
+export const REMOTE_INSTALL_NEEDED_EXIT_CODE = 75;
+
+export interface ServerArchiveBundle {
+  readonly directory: string;
+  readonly checksums: ReadonlyMap<RemoteServerArchiveKey, string>;
+}
+
 export interface RemoteT3RunnerOptions {
   readonly nodeScriptPath?: string | null;
   readonly nodeEngineRange?: string | null;
   readonly archiveVersion?: string | null;
-  readonly releaseBaseUrl?: string | null;
+  readonly archives?: ServerArchiveBundle | null;
 }
 
 export interface SshEnvironmentManagerOptions {
@@ -487,26 +499,34 @@ if [ -n "$T3_NODE_SCRIPT_PATH" ]; then
 fi
 T3_ARCHIVE_VERSION=@@T3_ARCHIVE_VERSION@@
 if [ -z "$T3_ARCHIVE_VERSION" ]; then
-  printf 'No t3 release version was provided for the remote runtime.\\n' >&2
+  printf 'No mooring server version was provided for the remote runtime.\\n' >&2
   exit 1
 fi
-T3_SYSTEM_EXECUTABLE="$(command -v t3 2>/dev/null || true)"
-if [ -n "$T3_SYSTEM_EXECUTABLE" ] && T3_SYSTEM_VERSION="$("$T3_SYSTEM_EXECUTABLE" --version 2>/dev/null)" && [ "$T3_SYSTEM_VERSION" = "t3 v$T3_ARCHIVE_VERSION" ]; then
-  # A matching host-provided runtime supports platforms such as musl Linux,
-  # where the portable release archive cannot run.
-  exec "$T3_SYSTEM_EXECUTABLE" "$@"
+# Only the archive the desktop bundles runs here: nothing found on PATH and
+# nothing downloaded. The desktop uploads it when this runner asks for it.
+case "$(uname -s) $(uname -m)" in
+  "Linux x86_64" | "Linux amd64") KEY="linux-x64" ;;
+  "Linux aarch64" | "Linux arm64") KEY="linux-arm64" ;;
+  *) KEY="" ;;
+esac
+EXPECTED=""
+case "$KEY" in
+@@T3_ARCHIVE_CHECKSUM_ARMS@@
+esac
+if [ -z "$EXPECTED" ]; then
+  printf 'Remote host %s is not supported. Mooring bundles servers for %s.\\n' "$(uname -s) $(uname -m)" '@@T3_ARCHIVE_KEYS@@' >&2
+  exit 1
 fi
-# Self-contained release archive: no Node, npm, or compiler on the remote.
-# Unpacked into the pinned-runtime layout so \`t3 service install\` reuses it.
-T3_RELEASE_BASE_URL=@@T3_RELEASE_BASE_URL@@
-T3_RELEASE_BASE_URL_SHOWN=@@T3_RELEASE_BASE_URL_SHOWN@@
-T3_RUNTIME_DIR="$HOME/.t3/runtime/versions/$T3_ARCHIVE_VERSION"
+T3_VERSIONS_DIR="${REMOTE_HOME}/runtime/versions"
+T3_RUNTIME_DIR="$T3_VERSIONS_DIR/$T3_ARCHIVE_VERSION"
+T3_UPLOAD="$T3_VERSIONS_DIR/.upload-$EXPECTED.tar.gz"
+# The marker holds the archive's hash, so a rebuild at the same version reinstalls.
 t3_runtime_ready() {
-  [ -x "$T3_RUNTIME_DIR/t3" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$T3_ARCHIVE_VERSION" ]
+  [ -x "$T3_RUNTIME_DIR/mooring" ] && [ "$(cat "$T3_RUNTIME_DIR/.install-complete" 2>/dev/null)" = "$EXPECTED" ]
 }
 if ! t3_runtime_ready; then
-  mkdir -p "$HOME/.t3/runtime/versions"
-  T3_LOCK="$HOME/.t3/runtime/versions/.$T3_ARCHIVE_VERSION.install.lock"
+  mkdir -p "$T3_VERSIONS_DIR"
+  T3_LOCK="$T3_VERSIONS_DIR/.$T3_ARCHIVE_VERSION.install.lock"
   # uutils mkdir can report success on EEXIST, so use shell noclobber.
   # An empty lock gets a short grace period for its owner to publish a PID.
   T3_LOCK_WAITED=0
@@ -527,7 +547,7 @@ if ! t3_runtime_ready; then
       fi
     fi
     if [ "$T3_LOCK_WAITED" -ge @@T3_ARCHIVE_LOCK_WAIT_SECONDS@@ ]; then
-      printf 'Another t3 %s installation has held %s for too long.\\n' "$T3_ARCHIVE_VERSION" "$T3_LOCK" >&2
+      printf 'Another mooring %s installation has held %s for too long.\\n' "$T3_ARCHIVE_VERSION" "$T3_LOCK" >&2
       exit 1
     fi
     sleep 1
@@ -536,62 +556,52 @@ if ! t3_runtime_ready; then
   trap 'rm -rf "$T3_LOCK"' EXIT
 fi
 if ! t3_runtime_ready; then
-  # Keep aligned with CLI_ARCHIVE_PLATFORM_KEYS in packages/shared/src/cliRelease.ts.
-  case "$(uname -s) $(uname -m)" in
-    "Darwin arm64") T3_PLATFORM_KEY="darwin-arm64" ;;
-    "Linux arm64" | "Linux aarch64") T3_PLATFORM_KEY="linux-arm64" ;;
-    "Linux x86_64" | "Linux amd64") T3_PLATFORM_KEY="linux-x64" ;;
-    *) printf 'Remote host %s has no t3 release archive.\\n' "$(uname -s) $(uname -m)" >&2; exit 1 ;;
-  esac
-  T3_ARCHIVE="t3-$T3_ARCHIVE_VERSION-$T3_PLATFORM_KEY.tar.gz"
-  if ! command -v tar >/dev/null 2>&1; then
-    printf 'Remote host needs tar to unpack %s. Install tar on it and try again.\\n' "$T3_ARCHIVE" >&2
+  if [ ! -f "$T3_UPLOAD" ]; then
+    printf 'mooring-install-needed %s\\n' "$KEY" >&2
+    exit @@T3_INSTALL_NEEDED_EXIT_CODE@@
+  fi
+  if command -v sha256sum >/dev/null 2>&1; then
+    T3_ACTUAL="$(sha256sum < "$T3_UPLOAD" | cut -d' ' -f1)"
+  elif command -v shasum >/dev/null 2>&1; then
+    T3_ACTUAL="$(shasum -a 256 < "$T3_UPLOAD" | cut -d' ' -f1)"
+  else
+    printf 'The remote host has neither sha256sum nor shasum, so Mooring cannot verify the server archive.\\n' >&2
     exit 1
   fi
-  T3_STAGING="$(mktemp -d "$HOME/.t3/runtime/versions/.staging-XXXXXX")"
+  if [ "$T3_ACTUAL" != "$EXPECTED" ]; then
+    rm -f "$T3_UPLOAD"
+    printf 'Checksum mismatch for the uploaded mooring server archive (%s).\\n' "$KEY" >&2; exit 1
+  fi
+  if ! command -v tar >/dev/null 2>&1; then
+    printf 'Remote host needs tar to unpack the mooring server archive. Install tar on it and try again.\\n' >&2
+    exit 1
+  fi
+  T3_STAGING="$(mktemp -d "$T3_VERSIONS_DIR/.staging-XXXXXX")"
   trap 'rm -rf "$T3_STAGING" "$T3_LOCK"' EXIT
-  t3_fetch() {
-    if command -v curl >/dev/null 2>&1; then curl -fsSL --connect-timeout 30 --max-time "$3" "$1" -o "$2"
-    elif command -v wget >/dev/null 2>&1; then wget -q --timeout=30 --tries=1 "$1" -O "$2"
-    else printf 'Remote host needs curl or wget to download %s.\\n' "$T3_ARCHIVE" >&2; exit 1
-    fi || {
-      printf 'Could not download t3 %s from %s. If this host cannot reach it, install t3 %s on it with https://t3.codes/install.sh (T3CODE_VERSION=%s; T3CODE_RELEASE_BASE_URL selects a mirror).\\n' "$T3_ARCHIVE_VERSION" "$T3_RELEASE_BASE_URL_SHOWN" "$T3_ARCHIVE_VERSION" "$T3_ARCHIVE_VERSION" >&2
-      exit 1
-    }
-  }
-  t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/SHA256SUMS" "$T3_STAGING/SHA256SUMS" @@T3_ARCHIVE_CHECKSUMS_SECONDS@@
-  t3_fetch "$T3_RELEASE_BASE_URL/v$T3_ARCHIVE_VERSION/$T3_ARCHIVE" "$T3_STAGING/$T3_ARCHIVE" @@T3_ARCHIVE_DOWNLOAD_SECONDS@@
-  T3_EXPECTED="$(grep " \\*\\{0,1\\}$T3_ARCHIVE$" "$T3_STAGING/SHA256SUMS" | cut -d' ' -f1)"
-  if command -v sha256sum >/dev/null 2>&1; then
-    T3_ACTUAL="$(sha256sum < "$T3_STAGING/$T3_ARCHIVE" | cut -d' ' -f1)"
-  else
-    T3_ACTUAL="$(shasum -a 256 < "$T3_STAGING/$T3_ARCHIVE" | cut -d' ' -f1)"
-  fi
-  if [ -z "$T3_EXPECTED" ] || [ "$T3_ACTUAL" != "$T3_EXPECTED" ]; then
-    printf 'Checksum mismatch for %s.\\n' "$T3_ARCHIVE" >&2; exit 1
-  fi
-  if ! T3_TAR_ERROR="$(tar -xzf "$T3_STAGING/$T3_ARCHIVE" -C "$T3_STAGING" --strip-components=1 2>&1)"; then
+  if ! T3_TAR_ERROR="$(tar -xzf "$T3_UPLOAD" -C "$T3_STAGING" --strip-components=1 2>&1)"; then
     # Some tars (BusyBox) gunzip internally, so gzip is only blamed once extraction fails.
     if command -v gzip >/dev/null 2>&1; then printf '%s\\n' "$T3_TAR_ERROR" >&2
-    else printf 'Remote host needs gzip to unpack %s. Install gzip on it and try again.\\n' "$T3_ARCHIVE" >&2
+    else printf 'Remote host needs gzip to unpack the mooring server archive. Install gzip on it and try again.\\n' >&2
     fi
     exit 1
   fi
-  rm -f "$T3_STAGING/$T3_ARCHIVE" "$T3_STAGING/SHA256SUMS"
+  rm -f "$T3_UPLOAD"
   # Prove the binary runs here (libc, arch) before marking it ready, or every
   # later launch would exec a broken install instead of retrying.
-  if ! "$T3_STAGING/t3" --version >/dev/null 2>&1; then
-    printf 'The t3 %s executable does not run on this host.\\n' "$T3_ARCHIVE_VERSION" >&2; exit 1
+  if ! "$T3_STAGING/mooring" --version >/dev/null 2>&1; then
+    printf 'The mooring %s executable does not run on this host.\\n' "$T3_ARCHIVE_VERSION" >&2; exit 1
   fi
-  printf '%s\\n' "$T3_ARCHIVE_VERSION" > "$T3_STAGING/.install-complete"
+  printf '%s\\n' "$EXPECTED" > "$T3_STAGING/.install-complete"
   rm -rf "$T3_RUNTIME_DIR"
   mv "$T3_STAGING" "$T3_RUNTIME_DIR"
 fi
+# A concurrent connect's upload can land after another runner installed it.
+rm -f "$T3_UPLOAD"
 if [ -n "\${T3_LOCK:-}" ]; then
   rm -rf "$T3_LOCK"
   trap - EXIT
 fi
-exec "$T3_RUNTIME_DIR/t3" "$@"
+exec "$T3_RUNTIME_DIR/mooring" "$@"
 `;
 
 // kill -0 also passes for a zombie, a thread ID, and for root any account's process, so a PID
@@ -630,18 +640,18 @@ managed_server_running() {
   ! ps -ww -o args= -p "$$" >/dev/null 2>&1
 }`;
 
-// NFS-shared homes can link ~/.t3 to a directory that does not exist yet, and
+// NFS-shared homes can link the remote home to a directory that does not exist yet, and
 // mkdir -p fails with EEXIST on a dangling symlink, so create its target first.
-const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "$HOME/.t3" ] && [ ! -e "$HOME/.t3" ]; then
-  (cd "$HOME" && mkdir -p "$(readlink .t3)")
+const REMOTE_ENSURE_T3_HOME_SCRIPT = `if [ -L "${REMOTE_HOME}" ] && [ ! -e "${REMOTE_HOME}" ]; then
+  (cd "$(dirname "${REMOTE_HOME}")" && mkdir -p "$(readlink "${REMOTE_HOME}")")
 fi`;
 
 const REMOTE_LAUNCH_SCRIPT = `set -eu
 @@T3_NODE_ENV_SCRIPT@@
 STATE_KEY="$1"
 LAUNCHER_ID="\${2:-}"
-STATE_DIR="$HOME/.t3/ssh-launch/$STATE_KEY"
-DEFAULT_SERVER_HOME="$HOME/.t3"
+STATE_DIR="${REMOTE_HOME}/ssh-launch/$STATE_KEY"
+DEFAULT_SERVER_HOME="${REMOTE_HOME}"
 DEFAULT_RUNTIME_FILE="$DEFAULT_SERVER_HOME/userdata/server-runtime.json"
 PORT_FILE="$STATE_DIR/port"
 PID_FILE="$STATE_DIR/pid"
@@ -674,8 +684,9 @@ chmod 700 "$RUNNER_NEXT"
 T3_ARCHIVE_MODE=@@T3_ARCHIVE_MODE@@
 if [ "$T3_ARCHIVE_MODE" = "1" ]; then
   # The archive ships the helpers below inside the executable; the remote
-  # needs no Node at all. Resolving the runner once here also downloads the
-  # archive before the port and readiness probes rely on it.
+  # needs no Node at all. Resolving the runner once here also installs the
+  # uploaded archive, or exits 75 to ask for it, before the port and readiness
+  # probes rely on it.
   "$RUNNER_NEXT" --version >/dev/null
 elif ! ensure_remote_node_path; then
   if ! command -v node >/dev/null 2>&1; then
@@ -726,8 +737,13 @@ while ! (set -C; printf '%s\\n' "$$" >"$LAUNCH_LOCK") 2>/dev/null; do
   LAUNCH_LOCK_WAITED=$((LAUNCH_LOCK_WAITED + 1))
 done
 RUNNER_CHANGED=0
+SAME_VERSION=0
 if [ ! -f "$RUNNER_FILE" ] || ! cmp -s "$RUNNER_NEXT" "$RUNNER_FILE"; then
   RUNNER_CHANGED=1
+  # A rebuild at the same version reinstalled that version's directory under the running server.
+  if [ -f "$RUNNER_FILE" ] && [ "$(grep "^T3_ARCHIVE_VERSION=" "$RUNNER_FILE")" = "$(grep "^T3_ARCHIVE_VERSION=" "$RUNNER_NEXT")" ]; then
+    SAME_VERSION=1
+  fi
 fi
 mv "$RUNNER_NEXT" "$RUNNER_FILE"
 # Desktops with the same connection details share this record. A server
@@ -959,7 +975,7 @@ if [ "$REMOTE_MANAGED" = "external" ]; then
 elif [ -n "$REMOTE_PORT" ] && managed_server_running "$REMOTE_PID"; then
   # Reconnect owns the local tunnel, not the lifetime of an already running
   # server. A changed runner is the update path and replaces an older server.
-  if [ "$RUNNER_CHANGED" -eq 1 ] && [ "$FOREIGN_LAUNCHER" -eq 0 ] && ! keeps_running_server; then
+  if [ "$RUNNER_CHANGED" -eq 1 ] && [ "$FOREIGN_LAUNCHER" -eq 0 ] && { [ "$SAME_VERSION" -eq 1 ] || ! keeps_running_server; }; then
     kill "$REMOTE_PID" 2>/dev/null || true
     wait_for_pid_exit "$REMOTE_PID"
     REMOTE_PID=""
@@ -1115,8 +1131,8 @@ printf '{"remotePort":%s,"serverKind":"%s"}\\n' "$REMOTE_PORT" "\${REMOTE_MANAGE
 `;
 
 const REMOTE_PAIRING_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
-DEFAULT_SERVER_HOME="$HOME/.t3"
+STATE_DIR="${REMOTE_HOME}/ssh-launch/@@T3_STATE_KEY@@"
+DEFAULT_SERVER_HOME="${REMOTE_HOME}"
 RUNNER_FILE="$STATE_DIR/run-t3.sh"
 @@T3_ENSURE_T3_HOME_SCRIPT@@
 mkdir -p "$STATE_DIR"
@@ -1129,7 +1145,7 @@ PAIRING_BASE_DIR="$DEFAULT_SERVER_HOME"
 `;
 
 const REMOTE_STOP_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
+STATE_DIR="${REMOTE_HOME}/ssh-launch/@@T3_STATE_KEY@@"
 PID_FILE="$STATE_DIR/pid"
 PORT_FILE="$STATE_DIR/port"
 MANAGED_FILE="$STATE_DIR/managed"
@@ -1161,7 +1177,7 @@ printf '{"stopped":true}\\n'
 `;
 
 const REMOTE_LOG_TAIL_SCRIPT = `set -eu
-STATE_DIR="$HOME/.t3/ssh-launch/@@T3_STATE_KEY@@"
+STATE_DIR="${REMOTE_HOME}/ssh-launch/@@T3_STATE_KEY@@"
 LOG_FILE="$STATE_DIR/server.log"
 if [ -f "$LOG_FILE" ]; then
   tail -n 80 "$LOG_FILE" 2>/dev/null || true
@@ -1173,7 +1189,7 @@ export class SshInvalidArchiveVersionError extends Schema.TaggedError<SshInvalid
   { archiveVersion: Schema.String },
 ) {
   override get message(): string {
-    return `'${this.archiveVersion}' is not an exact t3 version and cannot name a runtime directory.`;
+    return `'${this.archiveVersion}' is not an exact mooring version and cannot name a runtime directory.`;
   }
 }
 
@@ -1188,8 +1204,31 @@ export class SshMissingRunnerError extends Schema.TaggedError<SshMissingRunnerEr
   {},
 ) {
   override get message(): string {
-    return "A remote t3 runner needs an archive version or a node script path.";
+    return "A remote mooring runner needs an archive version or a node script path.";
   }
+}
+
+export class SshInvalidArchiveChecksumError extends Schema.TaggedError<SshInvalidArchiveChecksumError>()(
+  "SshInvalidArchiveChecksumError",
+  { key: Schema.String },
+) {
+  override get message(): string {
+    return `The bundled SHA-256 for the ${this.key} server archive is not 64 lowercase hex characters.`;
+  }
+}
+
+// The checksums are rendered into the runner script, so only exact lowercase hex passes.
+function archiveChecksumArms(archives: ServerArchiveBundle | null | undefined) {
+  const arms: Array<string> = [];
+  const keys: Array<RemoteServerArchiveKey> = [];
+  for (const key of REMOTE_SERVER_ARCHIVE_KEYS) {
+    const sha256 = archives?.checksums.get(key);
+    if (sha256 === undefined) continue;
+    if (!/^[0-9a-f]{64}$/u.test(sha256)) throw new SshInvalidArchiveChecksumError({ key });
+    arms.push(`  ${key}) EXPECTED='${sha256}' ;;`);
+    keys.push(key);
+  }
+  return { arms: arms.join("\n"), keys: keys.join(", ") };
 }
 
 export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string {
@@ -1201,21 +1240,15 @@ export function buildRemoteT3RunnerScript(input?: RemoteT3RunnerOptions): string
   if (archiveVersion !== "" && !EXACT_ARCHIVE_VERSION.test(archiveVersion)) {
     throw new SshInvalidArchiveVersionError({ archiveVersion });
   }
-  const releaseBaseUrl = cliReleaseDownloadBaseUrl("", input?.releaseBaseUrl ?? undefined).replace(
-    /\/v$/u,
-    "",
-  );
+  const checksums = archiveChecksumArms(input?.archives);
   return stripTrailingNewlines(
     applyScriptPlaceholders(REMOTE_RUNNER_SCRIPT, {
       T3_NODE_SCRIPT_PATH: shellSingleQuote(nodeScriptPath),
       T3_ARCHIVE_VERSION: shellSingleQuote(archiveVersion),
-      T3_RELEASE_BASE_URL: shellSingleQuote(releaseBaseUrl),
-      // The download error reaches the desktop's error and trace, so it names the mirror
-      // without its credentials.
-      T3_RELEASE_BASE_URL_SHOWN: shellSingleQuote(redactConfiguredUrl(releaseBaseUrl)),
+      T3_ARCHIVE_CHECKSUM_ARMS: checksums.arms,
+      T3_ARCHIVE_KEYS: checksums.keys,
+      T3_INSTALL_NEEDED_EXIT_CODE: String(REMOTE_INSTALL_NEEDED_EXIT_CODE),
       T3_ARCHIVE_LOCK_WAIT_SECONDS: String(REMOTE_ARCHIVE_LOCK_WAIT_SECONDS),
-      T3_ARCHIVE_DOWNLOAD_SECONDS: String(REMOTE_ARCHIVE_DOWNLOAD_SECONDS),
-      T3_ARCHIVE_CHECKSUMS_SECONDS: String(REMOTE_ARCHIVE_CHECKSUMS_SECONDS),
       T3_NODE_ENV_SCRIPT: buildRemoteNodeEnvScript(input),
     }),
   );
@@ -1254,7 +1287,7 @@ export function buildRemoteLaunchScript(input?: RemoteT3RunnerOptions): string {
   });
 }
 
-function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {
+export function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOptions): string {
   return applyScriptPlaceholders(REMOTE_PAIRING_SCRIPT, {
     T3_STATE_KEY: stateKey,
     T3_ENSURE_T3_HOME_SCRIPT: REMOTE_ENSURE_T3_HOME_SCRIPT,
@@ -1266,7 +1299,7 @@ function buildRemotePairingScript(stateKey: string, input?: RemoteT3RunnerOption
 const validLauncherId = (launcherId: string | null | undefined) =>
   typeof launcherId === "string" && /^[0-9a-f]{32}$/u.test(launcherId) ? launcherId : null;
 
-function buildRemoteStopScript(stateKey: string, launcherId: string | null): string {
+export function buildRemoteStopScript(stateKey: string, launcherId: string | null): string {
   return applyScriptPlaceholders(REMOTE_STOP_SCRIPT, {
     T3_STATE_KEY: stateKey,
     T3_LAUNCHER_ID: launcherId ?? "",
@@ -1274,11 +1307,60 @@ function buildRemoteStopScript(stateKey: string, launcherId: string | null): str
   });
 }
 
-function buildRemoteLogTailScript(stateKey: string): string {
+export function buildRemoteLogTailScript(stateKey: string): string {
   return applyScriptPlaceholders(REMOTE_LOG_TAIL_SCRIPT, {
     T3_STATE_KEY: stateKey,
   });
 }
+
+// Run as `sh -c '<script>' mooring-upload <sha> <bytes>` with the archive on stdin. One line, because
+// csh and tcsh login shells reject a newline inside single quotes, and no single quote, because the
+// quoting escape for one may not parse in every login shell. A dropped connection ends `cat`
+// cleanly, so only the byte count keeps a short upload from reaching the name the runner installs from.
+export const REMOTE_ARCHIVE_UPLOAD_SCRIPT = [
+  "set -eu",
+  `VERSIONS="${REMOTE_HOME}/runtime/versions"`,
+  'mkdir -p "$VERSIONS"',
+  'PARTIAL="$(mktemp "$VERSIONS/.staging-upload-XXXXXX")"',
+  'cleanup() { rm -f "$PARTIAL"; }',
+  "trap cleanup EXIT",
+  'trap "exit 1" HUP INT PIPE TERM',
+  'cat > "$PARTIAL"',
+  '[ "$(wc -c < "$PARTIAL" | tr -d " ")" = "$2" ] || { echo "The server archive upload was cut short." >&2; exit 1; }',
+  'mv "$PARTIAL" "$VERSIONS/.upload-$1.tar.gz"',
+  "trap - EXIT",
+].join("; ");
+
+const uploadServerArchive = Effect.fn("ssh/tunnel.uploadServerArchive")(function* (
+  target: DesktopSshEnvironmentTarget,
+  input: SshAuth.SshAuthOptions | undefined,
+  archive: { readonly path: string; readonly sha256: string; readonly bytes: number },
+): Effect.fn.Return<
+  void,
+  SshCommandError | SshInvalidTargetError,
+  ChildProcessSpawner.ChildProcessSpawner | Digest.Digest | FileSystem.FileSystem | Path.Path
+> {
+  yield* runSshCommand(target, {
+    remoteCommandArgs: [
+      "sh",
+      "-c",
+      shellSingleQuote(REMOTE_ARCHIVE_UPLOAD_SCRIPT),
+      "mooring-upload",
+      archive.sha256,
+      String(archive.bytes),
+    ],
+    stdinPath: archive.path,
+    timeoutMs: REMOTE_ARCHIVE_UPLOAD_TIMEOUT_MS,
+    ...(input?.authSecret === undefined ? {} : { authSecret: input.authSecret }),
+    ...(input?.batchMode === undefined ? {} : { batchMode: input.batchMode }),
+    ...(input?.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
+  });
+});
+
+const isInstallNeeded = (
+  error: SshCommandError | SshInvalidTargetError,
+): error is SshCommandError =>
+  error._tag === "SshCommandError" && error.exitCode === REMOTE_INSTALL_NEEDED_EXIT_CODE;
 
 // Shells known to take `-l -c` with a POSIX-style `exec` read their own login
 // profiles first; any other shell (csh, pwsh, ...) keeps the plain `sh -l` launch.
@@ -1289,6 +1371,51 @@ const remoteLoginShellArgs = (args = "") => [
     `case "\${SHELL##*/}" in bash|zsh|ksh|fish|nu) exec "$SHELL" -l -c "exec sh -s${args ? ` -- ${args}` : ""}" ;; *) exec sh -l -s${args ? ` -- ${args}` : ""} ;; esac`,
   ),
 ];
+
+const installServerArchive = Effect.fn("ssh/tunnel.installServerArchive")(function* (
+  target: DesktopSshEnvironmentTarget,
+  input: SshAuth.SshAuthOptions | undefined,
+  archives: ServerArchiveBundle,
+  version: string,
+  stderr: string,
+): Effect.fn.Return<
+  void,
+  SshCommandError | SshInvalidTargetError | SshLaunchError,
+  ChildProcessSpawner.ChildProcessSpawner | Digest.Digest | FileSystem.FileSystem | Path.Path
+> {
+  const requested = /^mooring-install-needed (\S+)$/mu.exec(stderr)?.[1] ?? "";
+  const key = isRemoteServerArchiveKey(requested) ? requested : null;
+  const sha256 = key === null ? undefined : archives.checksums.get(key);
+  if (key === null || sha256 === undefined) {
+    return yield* new SshLaunchError({
+      message: `The remote asked for a server archive this Mooring build does not bundle: '${requested}'.`,
+      stdout: "",
+    });
+  }
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const archivePath = path.join(archives.directory, serverArchiveFileName(version, key));
+  const info = yield* fs.stat(archivePath).pipe(
+    Effect.mapError(
+      (cause) =>
+        new SshLaunchError({
+          message: `This Mooring build is missing its bundled server archive ${archivePath}.`,
+          stdout: "",
+          cause,
+        }),
+    ),
+  );
+  const bytes = Number(info.size);
+  const [elapsed] = yield* Effect.timed(
+    uploadServerArchive(target, input, { path: archivePath, sha256, bytes }),
+  );
+  yield* Effect.logInfo("ssh.remoteServer.install.upload", {
+    ...sshTargetLogFields(target),
+    key,
+    bytes,
+    elapsedMs: Duration.toMillis(elapsed),
+  });
+});
 
 export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemoteServer")(
   function* (
@@ -1304,21 +1431,55 @@ export const launchOrReuseRemoteServer = Effect.fn("ssh/tunnel.launchOrReuseRemo
     const stateKey = yield* remoteStateKey(target);
     const validId = validLauncherId(launcherId);
     const launchArgs = validId === null ? stateKey : `${stateKey} ${validId}`;
+    const archives = isNodeScriptRunner(runner) ? null : (runner?.archives ?? null);
+    if (!isNodeScriptRunner(runner) && (archives === null || archives.checksums.size === 0)) {
+      return yield* new SshLaunchError({
+        message:
+          "This Mooring build has no bundled server archives, so it cannot install a server over SSH.",
+        stdout: "",
+      });
+    }
     yield* Effect.logInfo("ssh.remoteServer.launch.start", {
       ...sshTargetLogFields(target),
       ...sshRunnerLogFields(runner),
       stateKey,
     });
-    const result = yield* runSshCommand(target, {
-      remoteCommandArgs: remoteLoginShellArgs(launchArgs),
-      stdin: buildRemoteLaunchScript(runner),
-      timeoutMs: isNodeScriptRunner(runner)
-        ? REMOTE_LAUNCH_TIMEOUT_MS
-        : REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS,
-      ...(input?.authSecret === undefined ? {} : { authSecret: input.authSecret }),
-      ...(input?.batchMode === undefined ? {} : { batchMode: input.batchMode }),
-      ...(input?.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
-    });
+    const launchScript = buildRemoteLaunchScript(runner);
+    const launch = () =>
+      runSshCommand(target, {
+        remoteCommandArgs: remoteLoginShellArgs(launchArgs),
+        stdin: launchScript,
+        timeoutMs: isNodeScriptRunner(runner)
+          ? REMOTE_LAUNCH_TIMEOUT_MS
+          : REMOTE_ARCHIVE_LAUNCH_TIMEOUT_MS,
+        ...(input?.authSecret === undefined ? {} : { authSecret: input.authSecret }),
+        ...(input?.batchMode === undefined ? {} : { batchMode: input.batchMode }),
+        ...(input?.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
+      });
+    const result = yield* launch().pipe(
+      Effect.catchIf(isInstallNeeded, (error) =>
+        Effect.gen(function* () {
+          if (archives === null) return yield* error;
+          yield* installServerArchive(
+            target,
+            input,
+            archives,
+            runner?.archiveVersion?.trim() ?? "",
+            error.stderr,
+          );
+          return yield* launch().pipe(
+            Effect.catchIf(isInstallNeeded, () =>
+              Effect.fail(
+                new SshLaunchError({
+                  message: "The remote still reports no installed server after the upload.",
+                  stdout: "",
+                }),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
     if (!getLastNonEmptyOutputLine(result.stdout)) {
       return yield* new SshLaunchError({
         message: "SSH launch did not return a remote port.",
