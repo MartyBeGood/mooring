@@ -4,7 +4,7 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { createPackageWithOptions, extractFile } from "@electron/asar";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as FileSystem from "effect/FileSystem";
 import * as Cause from "effect/Cause";
@@ -26,7 +26,12 @@ import {
   resolveMacWebAuthnEntitlements,
   resolveMacPasskeySigningConfiguration,
   resolveMergedStageDependencies,
+  stageServerArchives,
+  bundlesServerArchives,
   stageWslRuntimeArchive,
+  ServerArchiveChecksumMismatchError,
+  ServerArchiveMissingError,
+  SERVER_ARCHIVES_EXTRA_RESOURCE,
   validateLinuxPackagedPayload,
   validateMacPackagedPayload,
   validateWindowsPackagedPayload,
@@ -47,6 +52,11 @@ import {
   releasePackageFiles,
 } from "./update-release-package-versions.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import {
+  REMOTE_SERVER_ARCHIVE_KEYS,
+  SERVER_ARCHIVE_CHECKSUMS_FILE,
+  serverArchiveFileName,
+} from "@t3tools/shared/serverArchives";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
 // Keeps pnpm from auto-installing TypeScript, a types-only peer, into the app.
@@ -1010,4 +1020,129 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
       }),
     ),
   );
+
+  describe("stageServerArchives", () => {
+    const version = "1.2.3";
+    const sha256 = (bytes: Uint8Array | string) =>
+      NodeCrypto.createHash("sha256").update(bytes).digest("hex");
+
+    const makeSourceDir = Effect.fn("makeServerArchiveSource")(function* (
+      options: { readonly omit?: string; readonly tamper?: string } = {},
+    ) {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "mooring-server-archives-" });
+      const sourceDir = path.join(root, "source");
+      yield* fs.makeDirectory(sourceDir, { recursive: true });
+      const sums: Array<string> = [];
+      for (const key of REMOTE_SERVER_ARCHIVE_KEYS) {
+        const fileName = serverArchiveFileName(version, key);
+        const contents = `archive ${key}`;
+        sums.push(`${sha256(contents)}  ${fileName}`);
+        if (fileName !== options.omit) {
+          yield* fs.writeFileString(
+            path.join(sourceDir, fileName),
+            fileName === options.tamper ? "tampered" : contents,
+          );
+        }
+      }
+      yield* fs.writeFileString(
+        path.join(sourceDir, SERVER_ARCHIVE_CHECKSUMS_FILE),
+        `${sums.join("\n")}\n`,
+      );
+      return { sourceDir, targetDir: path.join(root, "target") };
+    });
+
+    it.effect("stages both Linux archives with their checksums", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { sourceDir, targetDir } = yield* makeSourceDir();
+
+          yield* stageServerArchives({ sourceDir, version, targetDir });
+
+          const lines: Array<string> = [];
+          for (const key of REMOTE_SERVER_ARCHIVE_KEYS) {
+            const fileName = serverArchiveFileName(version, key);
+            assert.equal(
+              yield* fs.readFileString(path.join(targetDir, fileName)),
+              `archive ${key}`,
+            );
+            lines.push(`${sha256(`archive ${key}`)}  ${fileName}`);
+          }
+          assert.equal(
+            yield* fs.readFileString(path.join(targetDir, SERVER_ARCHIVE_CHECKSUMS_FILE)),
+            `${lines.join("\n")}\n`,
+          );
+        }),
+      ),
+    );
+
+    it.effect("refuses a missing archive", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const omit = serverArchiveFileName(version, "linux-arm64");
+          const { sourceDir, targetDir } = yield* makeSourceDir({ omit });
+
+          const error = yield* stageServerArchives({ sourceDir, version, targetDir }).pipe(
+            Effect.flip,
+          );
+
+          assert.instanceOf(error, ServerArchiveMissingError);
+          assert.include((error as ServerArchiveMissingError).archivePath, omit);
+        }),
+      ),
+    );
+
+    it.effect("refuses an archive whose hash does not match SHA256SUMS", () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const tamper = serverArchiveFileName(version, "linux-x64");
+          const { sourceDir, targetDir } = yield* makeSourceDir({ tamper });
+
+          const error = yield* stageServerArchives({ sourceDir, version, targetDir }).pipe(
+            Effect.flip,
+          );
+
+          assert.instanceOf(error, ServerArchiveChecksumMismatchError);
+          const mismatch = error as ServerArchiveChecksumMismatchError;
+          assert.include(mismatch.archivePath, tamper);
+          assert.equal(mismatch.expected, sha256("archive linux-x64"));
+          assert.equal(mismatch.actual, sha256("tampered"));
+        }),
+      ),
+    );
+
+    it("bundles server archives for mac and win builds only, when a folder is given", () => {
+      assert.isTrue(bundlesServerArchives({ platform: "mac", serverArchivesDir: "/a" }));
+      assert.isTrue(bundlesServerArchives({ platform: "win", serverArchivesDir: "/a" }));
+      assert.isFalse(bundlesServerArchives({ platform: "linux", serverArchivesDir: "/a" }));
+      assert.isFalse(bundlesServerArchives({ platform: "win", serverArchivesDir: undefined }));
+    });
+
+    it.effect("adds server-archives to mac and win extraResources only when staged", () =>
+      Effect.gen(function* () {
+        const extraResources = (platform: "mac" | "linux" | "win", bundled: boolean) =>
+          createBuildConfig(
+            platform,
+            platform === "mac" ? "dmg" : platform === "win" ? "nsis" : "AppImage",
+            "1.2.3",
+            false,
+            false,
+            undefined,
+            undefined,
+            false,
+            undefined,
+            bundled,
+          ).pipe(Effect.map((config) => config.extraResources as ReadonlyArray<unknown>));
+
+        assert.deepInclude(yield* extraResources("mac", true), SERVER_ARCHIVES_EXTRA_RESOURCE);
+        assert.notDeepInclude(yield* extraResources("mac", false), SERVER_ARCHIVES_EXTRA_RESOURCE);
+        assert.deepInclude(yield* extraResources("win", true), SERVER_ARCHIVES_EXTRA_RESOURCE);
+        assert.notDeepInclude(yield* extraResources("linux", true), SERVER_ARCHIVES_EXTRA_RESOURCE);
+        assert.include(DESKTOP_FILE_EXCLUSIONS, `!${SERVER_ARCHIVES_EXTRA_RESOURCE.from}/**`);
+      }),
+    );
+  });
 });

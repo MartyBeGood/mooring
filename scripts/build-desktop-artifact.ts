@@ -16,6 +16,13 @@ import {
 } from "@electron/asar";
 
 import { fromYaml } from "@t3tools/shared/schemaYaml";
+import {
+  REMOTE_SERVER_ARCHIVE_KEYS,
+  SERVER_ARCHIVE_CHECKSUMS_FILE,
+  SERVER_ARCHIVES_RESOURCE_DIR,
+  serverArchiveChecksums,
+  serverArchiveFileName,
+} from "@t3tools/shared/serverArchives";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
 import rootPackageJson from "../package.json" with { type: "json" };
@@ -188,6 +195,7 @@ interface BuildCliInput {
   readonly mockUpdates: Option.Option<boolean>;
   readonly mockUpdateServerPort: Option.Option<number>;
   readonly wslRuntime: Option.Option<string>;
+  readonly serverArchives: Option.Option<string>;
 }
 
 function detectHostBuildPlatform(hostPlatform: string): typeof BuildPlatform.Type | undefined {
@@ -702,6 +710,31 @@ export class WslRuntimeArchiveMissingError extends Schema.TaggedError<WslRuntime
   }
 }
 
+export class ServerArchiveMissingError extends Schema.TaggedError<ServerArchiveMissingError>()(
+  "ServerArchiveMissingError",
+  {
+    archivePath: Schema.String,
+    cause: Schema.optionalKey(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    return `Server archive or its ${SERVER_ARCHIVE_CHECKSUMS_FILE} line not found for ${this.archivePath}.`;
+  }
+}
+
+export class ServerArchiveChecksumMismatchError extends Schema.TaggedError<ServerArchiveChecksumMismatchError>()(
+  "ServerArchiveChecksumMismatchError",
+  {
+    archivePath: Schema.String,
+    expected: Schema.String,
+    actual: Schema.String,
+  },
+) {
+  override get message(): string {
+    return `Server archive ${this.archivePath} has SHA-256 ${this.actual}, expected ${this.expected} from ${SERVER_ARCHIVE_CHECKSUMS_FILE}.`;
+  }
+}
+
 export class WindowsServerSidecarPackError extends Schema.TaggedError<WindowsServerSidecarPackError>()(
   "WindowsServerSidecarPackError",
   {
@@ -943,6 +976,7 @@ interface ResolvedBuildOptions {
   readonly mockUpdates: boolean;
   readonly mockUpdateServerPort: number | undefined;
   readonly wslRuntime: string | undefined;
+  readonly serverArchives: string | undefined;
 }
 
 interface StagePackageJson {
@@ -986,6 +1020,7 @@ export const DESKTOP_FILE_EXCLUSIONS = [
   "!apps/desktop/prod-resources/windows-server/**/*",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz",
   "!apps/desktop/prod-resources/wsl-runtime.tar.gz.sha256",
+  `!apps/desktop/prod-resources/${SERVER_ARCHIVES_RESOURCE_DIR}/**`,
   "!apps/desktop/gnome-extension",
   "!apps/desktop/gnome-extension/**/*",
 ] as const;
@@ -1067,10 +1102,20 @@ export const WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE = {
   to: WSL_RUNTIME_ARCHIVE_HASH_NAME,
 } as const;
 
+export const SERVER_ARCHIVES_EXTRA_RESOURCE = {
+  from: `apps/desktop/prod-resources/${SERVER_ARCHIVES_RESOURCE_DIR}`,
+  to: SERVER_ARCHIVES_RESOURCE_DIR,
+} as const;
+
 export const bundlesWslRuntime = (input: {
   readonly platform: typeof BuildPlatform.Type;
   readonly runtimeArchivePath: string | undefined;
 }): boolean => input.platform === "win" && input.runtimeArchivePath !== undefined;
+
+export const bundlesServerArchives = (input: {
+  readonly platform: typeof BuildPlatform.Type;
+  readonly serverArchivesDir: string | undefined;
+}): boolean => input.platform !== "linux" && input.serverArchivesDir !== undefined;
 
 export const WSL_RUNTIME_EXTRA_RESOURCES = [
   WSL_RUNTIME_ARCHIVE_EXTRA_RESOURCE,
@@ -1486,6 +1531,7 @@ const BuildEnvConfig = Config.all({
   mockUpdates: Config.Boolean("T3CODE_DESKTOP_MOCK_UPDATES").pipe(Config.withDefault(false)),
   mockUpdateServerPort: Config.String("T3CODE_DESKTOP_MOCK_UPDATE_SERVER_PORT").pipe(Config.option),
   wslRuntime: Config.String("T3CODE_DESKTOP_WSL_RUNTIME").pipe(Config.option),
+  serverArchives: Config.String("T3CODE_DESKTOP_SERVER_ARCHIVES").pipe(Config.option),
 });
 
 const MockUpdateServerPortSchema = Schema.NumberFromString.check(
@@ -1578,6 +1624,8 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
 
   const wslRuntime =
     Option.getOrUndefined(input.wslRuntime) ?? Option.getOrUndefined(env.wslRuntime);
+  const serverArchives =
+    Option.getOrUndefined(input.serverArchives) ?? Option.getOrUndefined(env.serverArchives);
 
   return {
     platform,
@@ -1592,6 +1640,7 @@ export const resolveBuildOptions = Effect.fn("resolveBuildOptions")(function* (
     mockUpdates,
     mockUpdateServerPort,
     wslRuntime,
+    serverArchives,
   } satisfies ResolvedBuildOptions;
 });
 
@@ -2647,6 +2696,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     | undefined,
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
+  serverArchivesBundled = false,
 ) {
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
@@ -2691,6 +2741,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       ...(platform === "mac" ? MAC_APPLE_SPEECH_EXTRA_RESOURCES : []),
       ...(platform === "win" ? WINDOWS_SERVER_EXTRA_RESOURCES : []),
       ...(platform === "win" && wslRuntimeBundled ? WSL_RUNTIME_EXTRA_RESOURCES : []),
+      ...(platform !== "linux" && serverArchivesBundled ? [SERVER_ARCHIVES_EXTRA_RESOURCE] : []),
     ],
   };
   const updateChannel = resolveDesktopUpdateChannel(version);
@@ -2922,6 +2973,53 @@ export const stageWslRuntimeArchive = Effect.fn("stageWslRuntimeArchive")(functi
   yield* Effect.log(
     `[desktop-artifact] Staged WSL runtime archive at ${input.archivePath} (${digest}).`,
   );
+});
+
+// The desktop reads the staged SHA256SUMS at connect time, so only checksums this build verified ship.
+export const stageServerArchives = Effect.fn("stageServerArchives")(function* (input: {
+  readonly sourceDir: string;
+  readonly version: string;
+  readonly targetDir: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const sumsPath = path.join(input.sourceDir, SERVER_ARCHIVE_CHECKSUMS_FILE);
+  const sums = yield* fs
+    .readFileString(sumsPath)
+    .pipe(
+      Effect.mapError((cause) => new ServerArchiveMissingError({ archivePath: sumsPath, cause })),
+    );
+  const checksums = serverArchiveChecksums(input.version, sums);
+  yield* fs.makeDirectory(input.targetDir, { recursive: true });
+  const lines: Array<string> = [];
+  for (const key of REMOTE_SERVER_ARCHIVE_KEYS) {
+    const fileName = serverArchiveFileName(input.version, key);
+    const sourcePath = path.join(input.sourceDir, fileName);
+    const expected = checksums.get(key);
+    const exists = yield* fs.exists(sourcePath).pipe(Effect.orElseSucceed(() => false));
+    if (expected === undefined || !exists) {
+      return yield* new ServerArchiveMissingError({ archivePath: sourcePath });
+    }
+    const hash = NodeCrypto.createHash("sha256");
+    yield* fs
+      .stream(sourcePath)
+      .pipe(Stream.runForEach((chunk) => Effect.sync(() => hash.update(chunk))));
+    const actual = hash.digest("hex");
+    if (actual !== expected) {
+      return yield* new ServerArchiveChecksumMismatchError({
+        archivePath: sourcePath,
+        expected,
+        actual,
+      });
+    }
+    yield* fs.copyFile(sourcePath, path.join(input.targetDir, fileName));
+    lines.push(`${actual}  ${fileName}`);
+  }
+  yield* fs.writeFileString(
+    path.join(input.targetDir, SERVER_ARCHIVE_CHECKSUMS_FILE),
+    `${lines.join("\n")}\n`,
+  );
+  yield* Effect.log(`[desktop-artifact] Staged server archives at ${input.targetDir}.`);
 });
 
 // Match cliArchiveStem without its circular import. WSL uses the Windows host's architecture.
@@ -3945,6 +4043,10 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
         : undefined,
       bundlesWslRuntime({ platform: options.platform, runtimeArchivePath: options.wslRuntime }),
       options.arch,
+      bundlesServerArchives({
+        platform: options.platform,
+        serverArchivesDir: options.serverArchives,
+      }),
     ),
     dependencies: stageDependencies,
     devDependencies: {
@@ -4015,6 +4117,17 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
       sourceArchivePath: options.wslRuntime,
       archivePath: path.join(stageAppDir, WSL_RUNTIME_ARCHIVE_EXTRA_RESOURCE.from),
       hashPath: path.join(stageAppDir, WSL_RUNTIME_ARCHIVE_HASH_EXTRA_RESOURCE.from),
+    });
+  }
+
+  if (
+    options.serverArchives !== undefined &&
+    bundlesServerArchives({ platform: options.platform, serverArchivesDir: options.serverArchives })
+  ) {
+    yield* stageServerArchives({
+      sourceDir: options.serverArchives,
+      version: appVersion,
+      targetDir: path.join(stageAppDir, SERVER_ARCHIVES_EXTRA_RESOURCE.from),
     });
   }
 
@@ -4245,6 +4358,12 @@ const buildDesktopArtifactCli = Command.make("build-desktop-artifact", {
   wslRuntime: Flag.String("wsl-runtime").pipe(
     Flag.withDescription(
       "Path to the Linux CLI release archive (t3-<version>-linux-x64.tar.gz) to embed as the WSL runtime of a Windows build (env: T3CODE_DESKTOP_WSL_RUNTIME).",
+    ),
+    Flag.optional,
+  ),
+  serverArchives: Flag.String("server-archives").pipe(
+    Flag.withDescription(
+      "Directory holding SHA256SUMS and the mooring-<version>-linux-<arch>.tar.gz server archives to embed in a macOS or Windows build (env: T3CODE_DESKTOP_SERVER_ARCHIVES).",
     ),
     Flag.optional,
   ),

@@ -34,14 +34,20 @@ export interface SshCommandResult {
   readonly stderr: string;
 }
 
-export interface RunSshCommandOptions extends SshAuthOptions {
+interface RunSshCommandBaseOptions extends SshAuthOptions {
   readonly preHostArgs?: ReadonlyArray<string>;
   readonly remoteCommandArgs?: ReadonlyArray<string>;
-  readonly stdin?: string;
   readonly timeoutMs?: number;
   /** Keep the end of long failed-command stdout, where the final cause usually is. */
   readonly keepErrorOutputTail?: boolean;
 }
+
+export type RunSshCommandOptions = RunSshCommandBaseOptions &
+  (
+    | { readonly stdin?: string; readonly stdinPath?: never }
+    /** Streams the file's bytes unchanged into ssh's stdin. */
+    | { readonly stdin?: never; readonly stdinPath?: string }
+  );
 
 function parseSshConfigOutput(stdout: string): Map<string, string> {
   const values = new Map<string, string>();
@@ -234,9 +240,13 @@ export function sshTargetLogFields(target: DesktopSshEnvironmentTarget) {
   };
 }
 
-function stdinStream(input: string | undefined) {
-  return input === undefined ? Stream.empty : Stream.make(encoder.encode(input));
-}
+const stdinStream = Effect.fn("ssh/command.stdinStream")(function* (input: RunSshCommandOptions) {
+  if (input.stdinPath === undefined) {
+    return input.stdin === undefined ? Stream.empty : Stream.make(encoder.encode(input.stdin));
+  }
+  const fs = yield* FileSystem.FileSystem;
+  return fs.stream(input.stdinPath);
+});
 
 const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(function* (
   target: DesktopSshEnvironmentTarget,
@@ -283,9 +293,10 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
   yield* Effect.logDebug("ssh.command.start", {
     ...sshTargetLogFields(target),
     command: [sshCommand, ...args],
-    hasStdin: input.stdin !== undefined,
+    hasStdin: input.stdin !== undefined || input.stdinPath !== undefined,
     timeoutMs: input.timeoutMs ?? DEFAULT_SSH_COMMAND_TIMEOUT_MS,
   });
+  const stdin = yield* stdinStream(input);
   const child = yield* spawner
     .spawn(
       ChildProcess.make(sshCommand, args, {
@@ -293,7 +304,7 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
         extendEnv: true,
         forceKillAfter: "1 second",
         stdin: {
-          stream: stdinStream(input.stdin),
+          stream: stdin,
           endOnDone: true,
         },
       }),
@@ -398,7 +409,7 @@ export const runSshCommand = Effect.fn("ssh/command.runSshCommand")(function* (
             timeoutMs: input.timeoutMs ?? DEFAULT_SSH_COMMAND_TIMEOUT_MS,
             remoteCommandArgs: input.remoteCommandArgs ?? [],
             preHostArgs: input.preHostArgs ?? [],
-            hasStdin: input.stdin !== undefined,
+            hasStdin: input.stdin !== undefined || input.stdinPath !== undefined,
             stdout: diagnosticStdout,
             stderr,
           });

@@ -1,15 +1,18 @@
 // oxlint-disable effecttsgo/node-builtin-import -- Runs the generated runner in a real shell.
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
+import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { assert, describe, it } from "@effect/vitest";
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
+import { serverArchiveFileName, type RemoteServerArchiveKey } from "@t3tools/shared/serverArchives";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -31,7 +34,12 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { captureLauncher, captureLauncherFor, runLauncher } from "./launcherTestHarness.ts";
 import * as SshAuth from "./auth.ts";
 import { remoteStateKey } from "./command.ts";
-import { SshCommandError, SshPasswordPromptError, SshReadinessError } from "./errors.ts";
+import {
+  SshCommandError,
+  SshLaunchError,
+  SshPasswordPromptError,
+  SshReadinessError,
+} from "./errors.ts";
 import * as SshTunnel from "./tunnel.ts";
 
 const isSshCommandError = Schema.is(SshCommandError);
@@ -101,7 +109,10 @@ function commandArgs(command: ChildProcess.Command): ReadonlyArray<string> {
   return command._tag === "StandardCommand" ? command.args.map(String) : [];
 }
 
-const ARCHIVE = { archiveVersion: "1.2.3-preview.20260911.4" } as const;
+const ARCHIVE_RUNNER = {
+  archiveVersion: "1.2.3-preview.20260911.4",
+  archives: { directory: "/unused", checksums: new Map([["linux-x64", "0".repeat(64)]] as const) },
+} satisfies SshTunnel.RemoteT3RunnerOptions;
 
 // The launch's POSIX bootstrap without the account login shell around it, so the
 // test machine's login profile cannot move HOME.
@@ -126,83 +137,50 @@ describe("ssh tunnel scripts", () => {
       );
     }
     assert.include(
-      SshTunnel.buildRemoteT3RunnerScript(ARCHIVE),
+      SshTunnel.buildRemoteT3RunnerScript(ARCHIVE_RUNNER),
       "T3_ARCHIVE_VERSION='1.2.3-preview.20260911.4'",
     );
   });
 
-  it("names a mirror without its credentials when its download fails", () => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
-    try {
-      const bin = NodePath.join(root, "bin");
-      NodeFS.mkdirSync(bin);
-      NodeFS.mkdirSync(NodePath.join(root, "home"));
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "uname"),
-        `#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n`,
-        { mode: 0o755 },
+  it("rejects bundled checksums that are not 64 lowercase hex characters", () => {
+    for (const checksum of ["B".repeat(64), "b".repeat(63), `${"b".repeat(62)}'x`, ""]) {
+      assert.throws(
+        () =>
+          SshTunnel.buildRemoteT3RunnerScript({
+            ...ARCHIVE_RUNNER,
+            archives: {
+              directory: "/unused",
+              checksums: new Map([["linux-x64", checksum]] as const),
+            },
+          }),
+        SshTunnel.SshInvalidArchiveChecksumError,
+        undefined,
+        checksum,
       );
-      NodeFS.writeFileSync(NodePath.join(bin, "curl"), "#!/bin/sh\nexit 22\n", { mode: 0o755 });
-      const runner = NodePath.join(root, "run-t3.sh");
-      NodeFS.writeFileSync(
-        runner,
-        SshTunnel.buildRemoteT3RunnerScript({
-          ...ARCHIVE,
-          releaseBaseUrl: "https://mirror-user:mirror-secret@mirror.example/t3",
-        }),
-      );
-      const result = NodeChildProcess.spawnSync("sh", [runner, "--version"], {
-        encoding: "utf8",
-        env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
-      });
-      assert.notEqual(result.status, 0);
-      assert.include(result.stderr, "mirror.example/t3");
-      assert.notInclude(result.stderr, "mirror-secret");
-    } finally {
-      NodeFS.rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it.each([
-    { installed: ARCHIVE.archiveVersion, status: 0, reuses: true },
-    { installed: "9.9.9", status: 0, reuses: false },
-  ])(
-    "reuses a host t3 only at exactly the requested version: installed $installed, status $status",
-    ({ installed, status, reuses }) => {
-      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
-      try {
-        const bin = NodePath.join(root, "bin");
-        NodeFS.mkdirSync(bin);
-        NodeFS.mkdirSync(NodePath.join(root, "home"));
-        // A host the release archive cannot run on, so only reuse can succeed.
-        NodeFS.writeFileSync(
-          NodePath.join(bin, "uname"),
-          `#!/bin/sh\ncase "$1" in -s) echo Darwin ;; -m) echo x86_64 ;; esac\n`,
-          { mode: 0o755 },
-        );
-        NodeFS.writeFileSync(
-          NodePath.join(bin, "t3"),
-          `#!/bin/sh\ncase "$1" in --version) echo "t3 v${installed}"; exit ${status} ;; *) echo "host t3 $*" ;; esac\n`,
-          { mode: 0o755 },
-        );
-        const runner = NodePath.join(root, "run-t3.sh");
-        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
-        const result = NodeChildProcess.spawnSync("sh", [runner, "serve"], {
-          encoding: "utf8",
-          env: { HOME: NodePath.join(root, "home"), PATH: `${bin}:${process.env.PATH ?? ""}` },
-        });
-        if (reuses) {
-          assert.equal(result.status, 0);
-          assert.equal(result.stdout, "host t3 serve\n");
-        } else {
-          assert.notEqual(result.status, 0);
-          assert.include(result.stderr, "has no t3 release archive.");
-        }
-      } finally {
-        NodeFS.rmSync(root, { recursive: true, force: true });
-      }
-    },
-  );
+  it("keeps every remote path under ~/.local/state/mooring", () => {
+    for (const script of [
+      SshTunnel.buildRemoteLaunchScript(ARCHIVE_RUNNER),
+      SshTunnel.buildRemoteT3RunnerScript(ARCHIVE_RUNNER),
+      SshTunnel.buildRemotePairingScript("test-state", ARCHIVE_RUNNER),
+      SshTunnel.buildRemoteStopScript("test-state", null),
+      SshTunnel.buildRemoteLogTailScript("test-state"),
+      SshTunnel.REMOTE_ARCHIVE_UPLOAD_SCRIPT,
+    ]) {
+      assert.equal(SshTunnel.REMOTE_HOME, "$HOME/.local/state/mooring");
+      assert.include(script, `${SshTunnel.REMOTE_HOME}/`);
+      assert.notMatch(script, /\$HOME\/\.t3\b/u);
+    }
+  });
+
+  it("binds the SSH-launched server to loopback", () => {
+    assert.include(
+      SshTunnel.buildRemoteLaunchScript(ARCHIVE_RUNNER),
+      'serve --host 127.0.0.1 --port "$REMOTE_PORT"',
+    );
+  });
 
   it.effect("accepts launch JSON after remote shell startup noise", () => {
     const target = {
@@ -216,12 +194,12 @@ describe("ssh tunnel scripts", () => {
     );
     const layerSpawner = Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner);
     const layerProcess = Layer.merge(
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
+      Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer),
       layerSpawner,
     );
 
     return Effect.gen(function* () {
-      const result = yield* SshTunnel.launchOrReuseRemoteServer(target, undefined, ARCHIVE);
+      const result = yield* SshTunnel.launchOrReuseRemoteServer(target, undefined, ARCHIVE_RUNNER);
       assert.equal(result.remotePort, 3774);
     }).pipe(Effect.provide(layerProcess));
   });
@@ -251,10 +229,10 @@ describe("ssh tunnel scripts", () => {
             return makeSuccessfulProcess('{"remotePort":3774,"credential":"test"}\n');
           }),
         );
-        yield* SshTunnel.launchOrReuseRemoteServer(target, undefined, ARCHIVE).pipe(
+        yield* SshTunnel.launchOrReuseRemoteServer(target, undefined, ARCHIVE_RUNNER).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, capture),
         );
-        yield* SshTunnel.issueRemotePairingToken(target, undefined, ARCHIVE).pipe(
+        yield* SshTunnel.issueRemotePairingToken(target, undefined, ARCHIVE_RUNNER).pipe(
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, capture),
         );
         yield* fs.writeFileString(
@@ -335,7 +313,7 @@ describe("ssh tunnel scripts", () => {
             shell || "unset SHELL",
           );
         }
-      }).pipe(Effect.provide(Layer.merge(NodeServices.layer, NodeCrypto.layer))),
+      }).pipe(Effect.provide(Layer.merge(NodeServices.layer, PlatformNodeCrypto.layer))),
   );
 
   it.effect("waits for a tunnel whose ssh connection outlasts the readiness timeout", () =>
@@ -387,12 +365,12 @@ describe("ssh tunnel scripts", () => {
       });
       const layer = Layer.mergeAll(
         NodeServices.layer,
-        NodeCrypto.layer,
+        PlatformNodeCrypto.layer,
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Layer.succeed(HttpClient.HttpClient, httpClient),
         Layer.succeed(NetService.NetService, net),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -469,7 +447,7 @@ describe("ssh tunnel scripts", () => {
       );
       const layer = Layer.mergeAll(
         NodeServices.layer,
-        NodeCrypto.layer,
+        PlatformNodeCrypto.layer,
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Layer.succeed(HttpClient.HttpClient, httpClient),
         Layer.succeed(
@@ -481,7 +459,7 @@ describe("ssh tunnel scripts", () => {
           }),
         ),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -563,12 +541,12 @@ describe("ssh tunnel scripts", () => {
       );
       const layer = Layer.mergeAll(
         NodeServices.layer,
-        NodeCrypto.layer,
+        PlatformNodeCrypto.layer,
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Layer.succeed(HttpClient.HttpClient, httpClient),
         Layer.succeed(NetService.NetService, testNetService),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -617,12 +595,14 @@ describe("ssh tunnel scripts", () => {
         });
         const layer = Layer.mergeAll(
           NodeServices.layer,
-          NodeCrypto.layer,
+          PlatformNodeCrypto.layer,
           Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
           Layer.succeed(HttpClient.HttpClient, testHttpClient),
           Layer.succeed(NetService.NetService, testNetService),
           SshAuth.SshPasswordPrompt.disabledLayer,
-          SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+          SshTunnel.SshEnvironmentManager.layer({
+            resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER),
+          }),
         );
         yield* Effect.gen(function* () {
           const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -669,7 +649,7 @@ describe("ssh tunnel scripts", () => {
       );
       const layer = Layer.mergeAll(
         NodeServices.layer,
-        NodeCrypto.layer,
+        PlatformNodeCrypto.layer,
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Layer.succeed(HttpClient.HttpClient, hangingHttpClient),
         Layer.succeed(
@@ -680,7 +660,7 @@ describe("ssh tunnel scripts", () => {
           }),
         ),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -734,7 +714,7 @@ describe("ssh tunnel scripts", () => {
       );
       const layer = Layer.mergeAll(
         NodeServices.layer,
-        NodeCrypto.layer,
+        PlatformNodeCrypto.layer,
         Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
         Layer.succeed(HttpClient.HttpClient, testHttpClient),
         Layer.succeed(NetService.NetService, testNetService),
@@ -749,7 +729,7 @@ describe("ssh tunnel scripts", () => {
               }),
           }),
         ),
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
       yield* Effect.gen(function* () {
         const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -839,12 +819,14 @@ describe("ssh tunnel scripts", () => {
         );
         const layer = Layer.mergeAll(
           NodeServices.layer,
-          NodeCrypto.layer,
+          PlatformNodeCrypto.layer,
           Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
           Layer.succeed(HttpClient.HttpClient, testHttpClient),
           Layer.succeed(NetService.NetService, testNetService),
           SshAuth.SshPasswordPrompt.disabledLayer,
-          SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+          SshTunnel.SshEnvironmentManager.layer({
+            resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER),
+          }),
         );
         yield* Effect.gen(function* () {
           const manager = yield* SshTunnel.SshEnvironmentManager;
@@ -923,7 +905,7 @@ describe("ssh tunnel scripts", () => {
         );
         const layer = Layer.mergeAll(
           NodeServices.layer,
-          NodeCrypto.layer,
+          PlatformNodeCrypto.layer,
           Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
           Layer.succeed(
             HttpClient.HttpClient,
@@ -933,7 +915,9 @@ describe("ssh tunnel scripts", () => {
           ),
           Layer.succeed(NetService.NetService, testNetService),
           SshAuth.SshPasswordPrompt.disabledLayer,
-          SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+          SshTunnel.SshEnvironmentManager.layer({
+            resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER),
+          }),
         );
         const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
         yield* Effect.gen(function* () {
@@ -1054,7 +1038,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
         holderPort,
         sshAsLocalShell,
         staleId: staleId === "an unrelated process" ? holder.pid : tid,
-        stateDir: `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`,
+        stateDir: `${home}/.local/state/mooring/ssh-launch/${yield* remoteStateKey(target)}`,
       };
     });
 
@@ -1091,7 +1075,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       assert.equal(second.remoteServerKind, "managed");
       assert.notEqual(newPid, stuckPid);
       assert.isFalse(yield* isRunning(stuckPid), "the stuck server was left running");
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer))),
   );
 
   it.live("adopts a running server bound to IPv6 loopback", () =>
@@ -1138,7 +1122,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
       assert.equal(result.remoteServerKind, "external");
       assert.equal(result.remotePort, externalPort);
       assert.equal(result.remoteHost, "::1");
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer))),
   );
 
   it.live(
@@ -1155,7 +1139,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
             launcherId,
           ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, sshAsLocalShell));
         const runtimePid = fs
-          .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+          .readFileString(`${home}/.local/state/mooring/userdata/server-runtime.json`)
           .pipe(Effect.map((runtime) => Number(JSON.parse(runtime).pid)));
 
         assert.equal((yield* launch("a".repeat(32))).remoteServerKind, "managed");
@@ -1183,7 +1167,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
           Layer.succeed(NetService.NetService, testNetService),
           SshAuth.SshPasswordPrompt.disabledLayer,
           SshTunnel.SshEnvironmentManager.layer({
-            resolveCliRunner: Effect.succeed(ARCHIVE),
+            resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER),
             resolveLauncherId: Effect.succeed("b".repeat(32)),
           }),
         );
@@ -1194,7 +1178,7 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
           yield* isRunning(serverPid),
           "the second desktop's disconnect stopped the server the first desktop launched",
         );
-      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer))),
   );
 
   it.live.each(staleIds)("disconnecting does not signal %s named by the managed pid file", (kind) =>
@@ -1209,14 +1193,14 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
         Layer.succeed(HttpClient.HttpClient, testHttpClient),
         Layer.succeed(NetService.NetService, testNetService),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
 
       yield* Effect.flatMap(SshTunnel.SshEnvironmentManager, (manager) =>
         manager.disconnectEnvironment(target),
       ).pipe(Effect.provide(layer));
       assert.isTrue(yield* isRunning(holder.pid), `disconnecting signalled ${kind}`);
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer))),
   );
 });
 
@@ -1224,6 +1208,208 @@ server.listen(Number(flag("--port") ?? 0), host, () => {
 // desktop app with network access on) listens on *:<port>. Linux refuses that
 // bind unless both sockets set SO_REUSEPORT, so on Linux the preload adds it to
 // the picker's probe and the holder sets it too.
+
+// The runner installs only an archive the desktop uploaded, so drive it with a
+// fake uname in a temporary HOME and give it nothing to download with.
+describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("archive runner script", () => {
+  const SHA_ARM = "a".repeat(64);
+  const SHA_X64 = "b".repeat(64);
+  const VERSION = "1.2.3";
+  const BOTH = new Map<RemoteServerArchiveKey, string>([
+    ["linux-arm64", SHA_ARM],
+    ["linux-x64", SHA_X64],
+  ]);
+
+  const withRunner = (
+    body: (context: {
+      readonly root: string;
+      readonly bin: string;
+      readonly versions: string;
+      readonly run: (
+        uname: string,
+        checksums?: ReadonlyMap<RemoteServerArchiveKey, string>,
+        path?: string,
+      ) => NodeChildProcess.SpawnSyncReturns<string>;
+    }) => void,
+  ) => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+    try {
+      const bin = NodePath.join(root, "bin");
+      const home = NodePath.join(root, "home");
+      NodeFS.mkdirSync(bin);
+      NodeFS.mkdirSync(home);
+      const run = (
+        uname: string,
+        checksums: ReadonlyMap<RemoteServerArchiveKey, string> = BOTH,
+        path = `${bin}:/usr/bin:/bin`,
+      ) => {
+        const [system, machine] = uname.split(" ");
+        NodeFS.writeFileSync(
+          NodePath.join(bin, "uname"),
+          `#!/bin/sh\ncase "$1" in -s) echo ${system} ;; -m) echo ${machine} ;; esac\n`,
+          { mode: 0o755 },
+        );
+        const runner = NodePath.join(root, "run-t3.sh");
+        NodeFS.writeFileSync(
+          runner,
+          SshTunnel.buildRemoteT3RunnerScript({
+            archiveVersion: VERSION,
+            archives: { directory: "/unused", checksums },
+          }),
+        );
+        return NodeChildProcess.spawnSync("/bin/sh", [runner, "serve"], {
+          encoding: "utf8",
+          env: { HOME: home, PATH: path },
+        });
+      };
+      body({
+        root,
+        bin,
+        versions: NodePath.join(home, ".local/state/mooring/runtime/versions"),
+        run,
+      });
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  it.each([
+    { uname: "Linux x86_64", key: "linux-x64" },
+    { uname: "Linux amd64", key: "linux-x64" },
+    { uname: "Linux aarch64", key: "linux-arm64" },
+    { uname: "Linux arm64", key: "linux-arm64" },
+  ])("selects $key for $uname", ({ uname, key }) =>
+    withRunner(({ run }) => {
+      const result = run(uname);
+      assert.equal(result.status, SshTunnel.REMOTE_INSTALL_NEEDED_EXIT_CODE, result.stderr);
+      assert.include(result.stderr, `mooring-install-needed ${key}\n`);
+    }),
+  );
+
+  it.each(["Darwin arm64", "FreeBSD amd64"])("rejects unsupported host %s", (uname) =>
+    withRunner(({ run }) => {
+      const result = run(uname);
+      assert.equal(result.status, 1);
+      assert.equal(
+        result.stderr,
+        `Remote host ${uname} is not supported. Mooring bundles servers for linux-arm64, linux-x64.\n`,
+      );
+    }),
+  );
+
+  it("never runs a t3 or mooring found on PATH", () =>
+    withRunner(({ bin, run }) => {
+      for (const name of ["t3", "mooring"]) {
+        NodeFS.writeFileSync(NodePath.join(bin, name), "#!/bin/sh\necho HOST BINARY\n", {
+          mode: 0o755,
+        });
+      }
+      const result = run("Linux x86_64");
+      assert.equal(result.status, SshTunnel.REMOTE_INSTALL_NEEDED_EXIT_CODE, result.stderr);
+      assert.notInclude(result.stdout, "HOST BINARY");
+    }));
+
+  it("rejects and deletes an upload whose hash does not match", () =>
+    withRunner(({ versions, run }) => {
+      const upload = NodePath.join(versions, `.upload-${SHA_X64}.tar.gz`);
+      NodeFS.mkdirSync(versions, { recursive: true });
+      NodeFS.writeFileSync(upload, "garbage");
+      const result = run("Linux x86_64");
+      assert.equal(result.status, 1);
+      assert.include(result.stderr, "Checksum mismatch");
+      assert.isFalse(NodeFS.existsSync(upload));
+      assert.isFalse(NodeFS.existsSync(NodePath.join(versions, VERSION)));
+    }));
+
+  it("keeps the upload when the host has no SHA-256 tool", () =>
+    withRunner(({ root, versions, run }) => {
+      const upload = NodePath.join(versions, `.upload-${SHA_X64}.tar.gz`);
+      NodeFS.mkdirSync(versions, { recursive: true });
+      NodeFS.writeFileSync(upload, "archive");
+      // Only the fake uname and the tools the runner needs before hashing.
+      const tools = NodePath.join(root, "tools");
+      NodeFS.mkdirSync(tools);
+      NodeFS.writeFileSync(
+        NodePath.join(tools, "uname"),
+        '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
+        { mode: 0o755 },
+      );
+      for (const tool of ["cat", "cut", "mkdir", "rm"]) {
+        const found = NodeChildProcess.spawnSync("sh", ["-c", `command -v ${tool}`], {
+          encoding: "utf8",
+        }).stdout.trim();
+        NodeFS.symlinkSync(found, NodePath.join(tools, tool));
+      }
+      const result = run("Linux x86_64", BOTH, tools);
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(
+        result.stderr,
+        "The remote host has neither sha256sum nor shasum, so Mooring cannot verify the server archive.\n",
+      );
+      assert.isTrue(NodeFS.existsSync(upload));
+    }));
+
+  it("installs from a matching upload, reuses it and removes a late duplicate upload", () =>
+    withRunner(({ root, versions, run }) => {
+      const top = NodePath.join(root, `mooring-${VERSION}-linux-x64`);
+      NodeFS.mkdirSync(top);
+      NodeFS.writeFileSync(NodePath.join(top, "mooring"), '#!/bin/sh\necho "ran $*"\n', {
+        mode: 0o755,
+      });
+      const archive = NodePath.join(root, "archive.tar.gz");
+      const tar = NodeChildProcess.spawnSync(
+        "tar",
+        ["-czf", archive, "-C", root, `mooring-${VERSION}-linux-x64`],
+        { encoding: "utf8" },
+      );
+      assert.equal(tar.status, 0, tar.stderr);
+      const sha = NodeCrypto.createHash("sha256")
+        .update(NodeFS.readFileSync(archive))
+        .digest("hex");
+      const upload = NodePath.join(versions, `.upload-${sha}.tar.gz`);
+      NodeFS.mkdirSync(versions, { recursive: true });
+      NodeFS.copyFileSync(archive, upload);
+      const checksums = new Map<RemoteServerArchiveKey, string>([["linux-x64", sha]]);
+
+      const first = run("Linux x86_64", checksums);
+      assert.equal(first.status, 0, first.stderr);
+      assert.equal(first.stdout, "ran serve\n");
+      assert.equal(
+        NodeFS.readFileSync(NodePath.join(versions, VERSION, ".install-complete"), "utf8").trim(),
+        sha,
+      );
+      assert.isFalse(NodeFS.existsSync(upload));
+
+      // A concurrent connect's upload that lands after the install is removed, not left behind.
+      NodeFS.copyFileSync(archive, upload);
+      const second = run("Linux x86_64", checksums);
+      assert.equal(second.status, 0, second.stderr);
+      assert.equal(second.stdout, "ran serve\n");
+      assert.isFalse(NodeFS.existsSync(upload));
+    }));
+
+  it("reinstalls when the installed build has another hash", () =>
+    withRunner(({ versions, run }) => {
+      const runtime = NodePath.join(versions, VERSION);
+      NodeFS.mkdirSync(runtime, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(runtime, "mooring"), "#!/bin/sh\necho stale\n", {
+        mode: 0o755,
+      });
+      NodeFS.writeFileSync(NodePath.join(runtime, ".install-complete"), `${SHA_ARM}\n`);
+      const result = run("Linux x86_64");
+      assert.equal(result.status, SshTunnel.REMOTE_INSTALL_NEEDED_EXIT_CODE, result.stderr);
+      assert.notInclude(result.stdout, "stale");
+    }));
+
+  it("runner text changes when the bundled checksums change", () => {
+    const build = (sha: string) =>
+      SshTunnel.buildRemoteT3RunnerScript({
+        archiveVersion: VERSION,
+        archives: { directory: "/unused", checksums: new Map([["linux-x64", sha]] as const) },
+      });
+    assert.notEqual(build(SHA_X64), build("c".repeat(64)));
+  });
+});
 
 // Reuse decisions live in generated shell, so drive the real launch script in
 // a temporary HOME. Each archive version gets a pre-installed fake runtime
@@ -1324,7 +1510,9 @@ const canBind = (port) =>
   const runScript = (home: string, args: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const child = yield* spawner.spawn(ChildProcess.make("sh", args, { env: { HOME: home } }));
+      const child = yield* spawner.spawn(
+        ChildProcess.make("sh", args, { env: { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` } }),
+      );
       const collect = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
         stream.pipe(Stream.decodeText(), Stream.mkString);
       const [stdout, stderr, exitCode] = yield* Effect.all(
@@ -1334,35 +1522,44 @@ const canBind = (port) =>
       return { stdout, stderr, exitCode };
     });
 
-  // Installs a fake runtime per version so the runner never downloads. The
-  // seeded remembered port keeps the test off the default 3773, which a live
-  // T3 on this machine may own.
+  const versionSha = (version: string) =>
+    NodeCrypto.createHash("sha256").update(version).digest("hex");
+
+  // Installs a fake runtime per version so the runner never asks for an upload.
+  // The seeded remembered port keeps the test off the default 3773, which a
+  // live T3 on this machine may own.
   const prepareLaunch = (versions: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-archive-launch-" });
       const home = `${root}/home`;
-      const stateDir = `${home}/.t3/ssh-launch/test-state`;
+      const stateDir = `${home}/.local/state/mooring/ssh-launch/test-state`;
       const fakeT3 = `${root}/fake-t3.cjs`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
+      yield* fs.makeDirectory(`${home}/bin`);
+      yield* fs.writeFileString(
+        `${home}/bin/uname`,
+        `#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n`,
+      );
+      yield* fs.chmod(`${home}/bin/uname`, 0o755);
       yield* fs.writeFileString(`${stateDir}/port`, `${yield* freeLoopbackPort}\n`);
       yield* fs.writeFileString(fakeT3, FAKE_T3);
       for (const version of versions) {
-        const runtimeDir = `${home}/.t3/runtime/versions/${version}`;
+        const runtimeDir = `${home}/.local/state/mooring/runtime/versions/${version}`;
         yield* fs.makeDirectory(runtimeDir, { recursive: true });
         // The runner gets only HOME, so `node` would resolve on sh's default PATH, which may not have it.
         yield* fs.writeFileString(
-          `${runtimeDir}/t3`,
+          `${runtimeDir}/mooring`,
           `#!/bin/sh\nexec '${process.execPath}' '${fakeT3}' '${version}' "$@"\n`,
         );
-        yield* fs.chmod(`${runtimeDir}/t3`, 0o755);
-        yield* fs.writeFileString(`${runtimeDir}/.install-complete`, `${version}\n`);
+        yield* fs.chmod(`${runtimeDir}/mooring`, 0o755);
+        yield* fs.writeFileString(`${runtimeDir}/.install-complete`, `${versionSha(version)}\n`);
       }
       const readManagedPid = fs
         .readFileString(`${stateDir}/pid`)
         .pipe(Effect.map((pid) => Number(pid.trim())));
       const readServerVersion = fs
-        .readFileString(`${home}/.t3/userdata/server-runtime.json`)
+        .readFileString(`${home}/.local/state/mooring/userdata/server-runtime.json`)
         .pipe(Effect.map((raw) => (JSON.parse(raw) as { serverVersion: string }).serverVersion));
       // Launched servers outlive the script, so stop each PID it recorded.
       const launchedPids = new Set<number>();
@@ -1377,17 +1574,31 @@ const canBind = (port) =>
           }),
         ),
       );
-      const connect = (archiveVersion: string) =>
+      const writeLaunch = (archiveVersion: string, sha = versionSha(archiveVersion)) =>
         Effect.gen(function* () {
           const launch = `${root}/launch-${archiveVersion}.sh`;
-          yield* fs.writeFileString(launch, SshTunnel.buildRemoteLaunchScript({ archiveVersion }));
+          yield* fs.writeFileString(
+            launch,
+            SshTunnel.buildRemoteLaunchScript({
+              archiveVersion,
+              archives: { directory: "/unused", checksums: new Map([["linux-x64", sha]] as const) },
+            }),
+          );
+          return launch;
+        });
+      const connect = (archiveVersion: string, sha?: string) =>
+        Effect.gen(function* () {
+          const launch = yield* writeLaunch(archiveVersion, sha);
           const result = yield* runScript(home, [launch, "test-state"]);
           assert.equal(result.exitCode, 0, result.stderr);
           const pid = yield* readManagedPid;
           launchedPids.add(pid);
-          return pid;
+          return {
+            pid,
+            remotePort: (JSON.parse(result.stdout) as { remotePort: number }).remotePort,
+          };
         });
-      return { connect, readManagedPid, readServerVersion };
+      return { connect, fakeT3, fs, home, root, readManagedPid, readServerVersion, writeLaunch };
     });
 
   it.live.skipIf(windowsHost)(
@@ -1395,10 +1606,10 @@ const canBind = (port) =>
     () =>
       Effect.gen(function* () {
         const { connect, readServerVersion } = yield* prepareLaunch(["0.1.5", "0.1.6"]);
-        const newerPid = yield* connect("0.1.6");
+        const { pid: newerPid } = yield* connect("0.1.6");
         assert.equal(yield* readServerVersion, "0.1.6");
 
-        const pidAfterOlderClient = yield* connect("0.1.5");
+        const { pid: pidAfterOlderClient } = yield* connect("0.1.5");
         assert.isTrue(
           isAlive(newerPid),
           "the 0.1.6 managed server was killed by a 0.1.5 reconnect",
@@ -1411,20 +1622,359 @@ const canBind = (port) =>
   it.live.skipIf(windowsHost)("a newer client still replaces an older managed server", () =>
     Effect.gen(function* () {
       const { connect, readServerVersion } = yield* prepareLaunch(["0.1.5", "0.1.6"]);
-      const olderPid = yield* connect("0.1.5");
+      const { pid: olderPid } = yield* connect("0.1.5");
 
-      const newerPid = yield* connect("0.1.6");
+      const { pid: newerPid } = yield* connect("0.1.6");
       assert.notEqual(newerPid, olderPid);
       assert.isFalse(isAlive(olderPid));
       assert.equal(yield* readServerVersion, "0.1.6");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  it.live.skipIf(windowsHost)("a rebuild at the same version replaces the running server", () =>
+    Effect.gen(function* () {
+      const { connect, fs, home } = yield* prepareLaunch(["0.1.6"]);
+      const { pid: firstPid } = yield* connect("0.1.6");
+
+      // Stands in for build B: the runner installed another archive at the same version.
+      const runtimeDir = `${home}/.local/state/mooring/runtime/versions/0.1.6`;
+      const rebuildSha = "e".repeat(64);
+      const runtime = yield* fs.readFileString(`${runtimeDir}/mooring`);
+      yield* fs.writeFileString(`${runtimeDir}/mooring`, `${runtime}# build B\n`);
+      yield* fs.writeFileString(`${runtimeDir}/.install-complete`, `${rebuildSha}\n`);
+
+      const { pid: rebuiltPid } = yield* connect("0.1.6", rebuildSha);
+      assert.notEqual(rebuiltPid, firstPid);
+      assert.isFalse(isAlive(firstPid));
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.skipIf(windowsHost)(
+    "installs an uploaded archive with no network tools on the host",
+    () =>
+      Effect.gen(function* () {
+        const { connect, fakeT3, fs, home, root, writeLaunch } = yield* prepareLaunch([]);
+        const version = "0.1.7";
+        const top = `mooring-${version}-linux-x64`;
+        yield* fs.makeDirectory(`${root}/${top}`);
+        yield* fs.writeFileString(
+          `${root}/${top}/mooring`,
+          `#!/bin/sh\nexec '${process.execPath}' '${fakeT3}' '${version}' "$@"\n`,
+        );
+        yield* fs.chmod(`${root}/${top}/mooring`, 0o755);
+        const archive = `${root}/${top}.tar.gz`;
+        const tar = NodeChildProcess.spawnSync("tar", ["-czf", archive, "-C", root, top], {
+          encoding: "utf8",
+        });
+        assert.equal(tar.status, 0, tar.stderr);
+        const archiveBytes = yield* fs.readFile(archive);
+        const sha = NodeCrypto.createHash("sha256").update(archiveBytes).digest("hex");
+        for (const tool of ["curl", "wget", "nc"]) {
+          yield* fs.writeFileString(
+            `${home}/bin/${tool}`,
+            `#!/bin/sh\ntouch '${root}/network-used'\nexit 1\n`,
+          );
+          yield* fs.chmod(`${home}/bin/${tool}`, 0o755);
+        }
+
+        const first = yield* runScript(home, [yield* writeLaunch(version, sha), "test-state"]);
+        assert.equal(first.exitCode, SshTunnel.REMOTE_INSTALL_NEEDED_EXIT_CODE, first.stderr);
+        assert.include(first.stderr, "mooring-install-needed linux-x64\n");
+
+        const upload = NodeChildProcess.spawnSync(
+          "sh",
+          [
+            "-c",
+            SshTunnel.REMOTE_ARCHIVE_UPLOAD_SCRIPT,
+            "mooring-upload",
+            sha,
+            String(archiveBytes.length),
+          ],
+          {
+            input: archiveBytes,
+            encoding: "utf8",
+            env: { HOME: home, PATH: `${home}/bin:/usr/bin:/bin` },
+          },
+        );
+        assert.equal(upload.status, 0, upload.stderr);
+
+        const { remotePort } = yield* connect(version, sha);
+        const body = yield* HttpClient.get(`http://127.0.0.1:${remotePort}/`).pipe(
+          Effect.flatMap((response) => response.text),
+          Effect.provide(FetchHttpClient.layer),
+        );
+        assert.equal(body, "ok");
+        const installed = yield* fs.readFileString(
+          `${home}/.local/state/mooring/runtime/versions/${version}/.install-complete`,
+        );
+        assert.equal(installed.trim(), sha);
+        assert.isFalse(yield* fs.exists(`${root}/network-used`));
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.skipIf(windowsHost)("ignores an upstream t3 server recorded under ~/.t3", () =>
+    Effect.gen(function* () {
+      const { connect, fs, home } = yield* prepareLaunch(["0.1.6"]);
+      const upstream = NodeHttp.createServer((_request, response) => response.end("ok"));
+      yield* Effect.acquireRelease(
+        Effect.callback<void>((resume) => {
+          upstream.listen(0, "127.0.0.1", () => resume(Effect.void));
+        }),
+        () =>
+          Effect.callback<void>((resume) => {
+            upstream.close(() => resume(Effect.void));
+          }),
+      );
+      const address = upstream.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      yield* fs.makeDirectory(`${home}/.t3/userdata`, { recursive: true });
+      yield* fs.writeFileString(
+        `${home}/.t3/userdata/server-runtime.json`,
+        JSON.stringify({ pid: process.pid, port, origin: `http://127.0.0.1:${port}` }),
+      );
+
+      const { remotePort } = yield* connect("0.1.6");
+      assert.notEqual(remotePort, port);
+      assert.isTrue(yield* fs.exists(`${home}/.local/state/mooring/userdata/server-runtime.json`));
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("upload on install needed", () => {
+  const target = { alias: "devbox", hostname: "devbox", username: null, port: null } as const;
+  const VERSION = "1.2.3";
+  const SHA = "c".repeat(64);
+  const ARCHIVE_BYTES = new TextEncoder().encode("bundled archive bytes");
+
+  const exited = (exitCode: number, stdout: string, stderr = "") => ({
+    ...makeSuccessfulProcess(stdout),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(exitCode)),
+    stderr: Stream.make(new TextEncoder().encode(stderr)),
+  });
+
+  // Answers each launch with the next entry of `launches`; an upload always succeeds.
+  const runFlow = (
+    launches: ReadonlyArray<ReturnType<typeof exited>>,
+    options: { readonly bundled: boolean; readonly archiveFile: boolean },
+  ) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-ssh-upload-" });
+      if (options.archiveFile) {
+        yield* fs.writeFile(
+          `${directory}/${serverArchiveFileName(VERSION, "linux-x64")}`,
+          ARCHIVE_BYTES,
+        );
+      }
+      const spawns: Array<{ readonly args: ReadonlyArray<string>; readonly stdin: Uint8Array }> =
+        [];
+      let launchIndex = 0;
+      const spawner = ChildProcessSpawner.make((command) =>
+        Effect.gen(function* () {
+          let stdin = new Uint8Array();
+          const input = command._tag === "StandardCommand" ? command.options.stdin : undefined;
+          if (typeof input === "object" && "stream" in input && Stream.isStream(input.stream)) {
+            stdin = Buffer.concat(yield* Stream.runCollect(input.stream));
+          }
+          const args = commandArgs(command);
+          spawns.push({ args, stdin });
+          if (args.at(-3) === "mooring-upload") return makeSuccessfulProcess("");
+          return launches[launchIndex++] ?? exited(1, "", "unexpected launch\n");
+        }),
+      );
+      const result = yield* Effect.result(
+        SshTunnel.launchOrReuseRemoteServer(target, undefined, {
+          archiveVersion: VERSION,
+          archives: options.bundled
+            ? { directory, checksums: new Map([["linux-x64", SHA]] as const) }
+            : null,
+        }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+      );
+      return { result, spawns };
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer)),
+    );
+
+  const installNeeded = exited(
+    SshTunnel.REMOTE_INSTALL_NEEDED_EXIT_CODE,
+    "",
+    "noise\nmooring-install-needed linux-x64\n",
+  );
+
+  it.effect("uploads the bundled archive when the remote reports an install is needed", () =>
+    Effect.gen(function* () {
+      const { result, spawns } = yield* runFlow(
+        [installNeeded, exited(0, '{"remotePort":3773,"serverKind":"managed"}\n')],
+        { bundled: true, archiveFile: true },
+      );
+      assert.equal(Result.isSuccess(result) ? result.success.remotePort : null, 3773);
+      assert.lengthOf(spawns, 3);
+      assert.deepEqual(spawns[1]?.args.slice(-3), [
+        "mooring-upload",
+        SHA,
+        String(ARCHIVE_BYTES.length),
+      ]);
+      assert.deepEqual(spawns[1]?.stdin, ARCHIVE_BYTES);
+    }),
+  );
+
+  it.effect.each(["/bin/csh", "/bin/tcsh"].filter((shell) => NodeFS.existsSync(shell)))(
+    "the upload command runs under a %s login shell",
+    (shell) =>
+      Effect.gen(function* () {
+        const { spawns } = yield* runFlow(
+          [installNeeded, exited(0, '{"remotePort":3773,"serverKind":"managed"}\n')],
+          { bundled: true, archiveFile: true },
+        );
+        const args = spawns[1]?.args ?? [];
+        // sshd joins the words after the host and hands them to the login shell's -c.
+        const remoteCommand = args.slice(args.indexOf(target.alias) + 1).join(" ");
+        const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-csh-"));
+        try {
+          const result = NodeChildProcess.spawnSync(shell, ["-c", remoteCommand], {
+            input: ARCHIVE_BYTES,
+            encoding: "utf8",
+            env: { HOME: home, PATH: "/usr/bin:/bin" },
+          });
+          assert.equal(result.status, 0, result.stderr);
+          assert.deepEqual(
+            new Uint8Array(
+              NodeFS.readFileSync(
+                NodePath.join(home, `.local/state/mooring/runtime/versions/.upload-${SHA}.tar.gz`),
+              ),
+            ),
+            ARCHIVE_BYTES,
+          );
+        } finally {
+          NodeFS.rmSync(home, { recursive: true, force: true });
+        }
+      }),
+  );
+
+  it.effect("fails when the remote still needs an install after the upload", () =>
+    Effect.gen(function* () {
+      const { result, spawns } = yield* runFlow([installNeeded, installNeeded], {
+        bundled: true,
+        archiveFile: true,
+      });
+      assert.isTrue(Result.isFailure(result));
+      if (Result.isFailure(result)) {
+        assert.instanceOf(result.failure, SshLaunchError);
+        assert.equal(
+          result.failure.message,
+          "The remote still reports no installed server after the upload.",
+        );
+      }
+      assert.lengthOf(spawns, 3);
+    }),
+  );
+
+  it.effect("fails before connecting when the build bundles no archives", () =>
+    Effect.gen(function* () {
+      const { result, spawns } = yield* runFlow([], { bundled: false, archiveFile: false });
+      assert.isTrue(Result.isFailure(result));
+      if (Result.isFailure(result)) {
+        assert.instanceOf(result.failure, SshLaunchError);
+        assert.include(result.failure.message, "no bundled server archives");
+      }
+      assert.lengthOf(spawns, 0);
+    }),
+  );
+
+  it.effect("fails naming the missing archive file", () =>
+    Effect.gen(function* () {
+      const { result, spawns } = yield* runFlow([installNeeded], {
+        bundled: true,
+        archiveFile: false,
+      });
+      assert.isTrue(Result.isFailure(result));
+      if (Result.isFailure(result)) {
+        assert.instanceOf(result.failure, SshLaunchError);
+        assert.include(result.failure.message, `mooring-${VERSION}-linux-x64.tar.gz`);
+      }
+      assert.lengthOf(spawns, 1);
+    }),
+  );
+});
+
+describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("archive upload script", () => {
+  const SHA = "d".repeat(64);
+
+  const withHome = (body: (context: { readonly root: string; readonly home: string }) => void) => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-upload-"));
+    try {
+      const home = NodePath.join(root, "home");
+      NodeFS.mkdirSync(home);
+      body({ root, home });
+    } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  const upload = (home: string, input: Uint8Array, path = "/usr/bin:/bin") =>
+    NodeChildProcess.spawnSync(
+      "sh",
+      ["-c", SshTunnel.REMOTE_ARCHIVE_UPLOAD_SCRIPT, "mooring-upload", SHA, String(input.length)],
+      { input, encoding: "utf8", env: { HOME: home, PATH: path } },
+    );
+
+  const fakeCat = (root: string, exitCode: number, signalShell: boolean) => {
+    const bin = NodePath.join(root, "bin");
+    NodeFS.mkdirSync(bin);
+    // Writes half of its input, like a dropped connection, which may also signal the shell.
+    const signal = signalShell ? "kill -TERM $PPID\n" : "";
+    NodeFS.writeFileSync(
+      NodePath.join(bin, "cat"),
+      `#!/bin/sh\n${signal}head -c 128\nexit ${exitCode}\n`,
+      { mode: 0o755 },
+    );
+    return `${bin}:/usr/bin:/bin`;
+  };
+
+  it("upload script stores the archive atomically under the sha name", () =>
+    withHome(({ home }) => {
+      const bytes = NodeCrypto.randomBytes(256 * 1024);
+      const result = upload(home, bytes);
+      assert.equal(result.status, 0, result.stderr);
+      const versions = NodePath.join(home, ".local/state/mooring/runtime/versions");
+      assert.deepEqual(
+        NodeFS.readFileSync(NodePath.join(versions, `.upload-${SHA}.tar.gz`)),
+        bytes,
+      );
+      assert.deepEqual(NodeFS.readdirSync(versions), [`.upload-${SHA}.tar.gz`]);
+    }));
+
+  it.each([
+    { name: "a failed upload", exitCode: 1, signalShell: false },
+    { name: "an upload cut short by a dropped connection", exitCode: 0, signalShell: false },
+    { name: "an upload whose shell is terminated", exitCode: 0, signalShell: true },
+  ])("$name leaves no upload file", ({ exitCode, signalShell }) =>
+    withHome(({ root, home }) => {
+      const result = upload(
+        home,
+        NodeCrypto.randomBytes(256),
+        fakeCat(root, exitCode, signalShell),
+      );
+      assert.notEqual(result.status, 0);
+      const versions = NodePath.join(home, ".local/state/mooring/runtime/versions");
+      assert.deepEqual(NodeFS.readdirSync(versions), []);
+    }),
+  );
+
+  it("upload script is one line, which csh and tcsh need inside single quotes", () => {
+    assert.notInclude(SshTunnel.REMOTE_ARCHIVE_UPLOAD_SCRIPT, "\n");
+  });
+
+  it("upload script has no single quote, which some login shells cannot unescape", () => {
+    assert.notInclude(SshTunnel.REMOTE_ARCHIVE_UPLOAD_SCRIPT, "'");
+  });
 });
 
 describe("SSH launch during desktop update", () => {
   it.effect("archive launcher reuses the replacement without host Node", () =>
     Effect.gen(function* () {
-      const script = yield* captureLauncherFor({ archiveVersion: "1.2.3" });
+      const script = yield* captureLauncherFor({ ...ARCHIVE_RUNNER, archiveVersion: "1.2.3" });
       const result = runLauncher(script, {
         archive: true,
         marker: { startedAt: 0, expiresAt: 60_000 },
@@ -1583,7 +2133,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("remote stop sc
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-stop-zombie-" });
       const home = `${root}/home`;
       const target = { alias: "devbox", hostname: "devbox", username: null, port: null } as const;
-      const stateDir = `${home}/.t3/ssh-launch/${yield* remoteStateKey(target)}`;
+      const stateDir = `${home}/.local/state/mooring/ssh-launch/${yield* remoteStateKey(target)}`;
       yield* fs.makeDirectory(stateDir, { recursive: true });
       // The shell starts the server, then becomes a sleep that never waits for it.
       const parent = yield* realSpawner.spawn(
@@ -1621,13 +2171,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("remote stop sc
         Layer.succeed(HttpClient.HttpClient, testHttpClient),
         Layer.succeed(NetService.NetService, testNetService),
         SshAuth.SshPasswordPrompt.disabledLayer,
-        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE_RUNNER) }),
       );
 
       yield* Effect.flatMap(SshTunnel.SshEnvironmentManager, (manager) =>
         manager.disconnectEnvironment(target),
       ).pipe(Effect.provide(layer));
       assert.isFalse(yield* fs.exists(`${stateDir}/pid`), "the stopped server is still on record");
-    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+    }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, PlatformNodeCrypto.layer))),
   );
 });

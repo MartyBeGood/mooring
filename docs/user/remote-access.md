@@ -27,7 +27,7 @@ A machine that is online less than 22 hours on most days, such as a laptop, coun
 
 ## Desktop-managed SSH
 
-In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). T3 Code downloads its runtime to `~/.t3/runtime` on the Linux or Apple Silicon macOS host, starts or reuses a server, and manages port forwarding automatically.
+In the desktop app, open **Settings → Environments → Add environment → SSH** and enter a host or SSH alias (e.g. `user@example.com`). The desktop app sends its bundled server to `~/.local/state/mooring/runtime` on the Linux host over the SSH connection (the host needs no internet access, curl or wget, only `tar`, `gzip` and `sha256sum` or `shasum`), starts or reuses a server, and manages port forwarding automatically. SSH connections added before Mooring moved its remote state to `~/.local/state/mooring` stop working: remove them and add them again. Threads and projects from the old remote state in `~/.t3` do not carry over.
 
 - Provider CLIs must be on a non-interactive login shell's `PATH` (check with `ssh user@example.com 'sh -lc "command -v claude codex"'`).
 - For 2FA/Duo hosts on macOS/Linux, enable SSH `ControlMaster` in `~/.ssh/config` and open a terminal SSH session first.
