@@ -9,7 +9,13 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { awaitCliNotarization, signMacArchiveContents } from "./build-cli-archive.ts";
+import { serverArchiveFileName } from "@t3tools/shared/serverArchives";
+
+import {
+  awaitCliNotarization,
+  cliArchiveFileName,
+  signMacArchiveContents,
+} from "./build-cli-archive.ts";
 
 const signedEnv = {
   T3CODE_CLI_MAC_SIGN_IDENTITY: "Developer ID Application: Test (TEAM)",
@@ -217,4 +223,13 @@ it.layer(NodeServices.layer)("build-cli-archive notarization", (it) => {
       assert.isTrue(notarySubcommands(stub.calls)[0]?.includes("--wait"));
     }).pipe(Effect.scoped),
   );
+
+  it("names Linux archives as the desktop bundle expects", () => {
+    for (const arch of ["x64", "arm64"] as const) {
+      assert.equal(
+        cliArchiveFileName("0.1.14", "linux", arch),
+        serverArchiveFileName("0.1.14", `linux-${arch}`),
+      );
+    }
+  });
 });

@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
@@ -74,6 +75,53 @@ describe("ssh command", () => {
       ),
     );
   });
+
+  it.effect("streams stdinPath bytes unchanged", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const path = `${dir}/archive.bin`;
+      const bytes = new Uint8Array(4 + 1024 * 1024);
+      bytes.set([0x00, 0xff, 0x1f, 0x8b]);
+      let seed = 12345;
+      for (let i = 4; i < bytes.length; i++) {
+        seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+        bytes[i] = seed >>> 24;
+      }
+      yield* fs.writeFile(path, bytes);
+      let received = new Uint8Array(0);
+      const spawner = ChildProcessSpawner.make((command) =>
+        Effect.gen(function* () {
+          if (ChildProcess.isStandardCommand(command)) {
+            const stdin = command.options.stdin;
+            if (typeof stdin === "object" && "stream" in stdin && Stream.isStream(stdin.stream)) {
+              const chunks = yield* Stream.runCollect(stdin.stream);
+              received = new Uint8Array(chunks.reduce((n, chunk) => n + chunk.length, 0));
+              let offset = 0;
+              for (const chunk of chunks) {
+                received.set(chunk, offset);
+                offset += chunk.length;
+              }
+            }
+          }
+          return makeFailedProcess({ stdout: "" });
+        }),
+      );
+      yield* runSshCommand(
+        { alias: "devbox", hostname: "devbox", username: null, port: null },
+        { remoteCommandArgs: ["sh", "-s"], stdinPath: path },
+      ).pipe(
+        Effect.flip,
+        Effect.provide(
+          Layer.merge(
+            Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
+            Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          ),
+        ),
+      );
+      assert.deepEqual(received, bytes);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   // Remote servers store state under this key, so it must not change across releases.
   it.effect("derives a stable remote state key", () =>
