@@ -2,11 +2,15 @@
   <img src="./assets/prod/black-universal-1024.png" width="128" height="128" alt="Mooring icon" />
 </p>
 
-<h1 align="center">Mooring</h1>
+<h1 align="center">MOORING</h1>
+
+<p align="center"><b>M</b>ultiplex · <b>O</b>rchestrate · <b>O</b>ffload · <b>R</b>ead · <b>I</b>nspect · <b>N</b>avigate · <b>G</b>it</p>
 
 <p align="center">Unofficial fork of T3 Code, not affiliated with T3 Tools, Inc.</p>
 
-Mooring is a personal, desktop-only (macOS arm64) fork of [T3 Code](https://github.com/pingdotgg/t3code). It drives agent sessions on remote machines over SSH and sends no usage data, identifiers, diagnostics, feedback or crash reports anywhere.
+Mooring ties your coding agents up where the work lives. It multiplexes agent sessions across remote machines over SSH, orchestrates them and offloads the heavy lifting, leaving you free to read what they did, inspect the diffs, navigate the code and land it in git.
+
+It is a personal, desktop-only (macOS arm64) fork of [T3 Code](https://github.com/pingdotgg/t3code), and it keeps to itself: no usage data, identifiers, diagnostics, feedback or crash reports leave your machine.
 
 ## Build
 
