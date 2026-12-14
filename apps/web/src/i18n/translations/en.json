@@ -21342,7 +21342,6 @@
   "98a99917e3051da5": "Servers from your agents' own configs. Adding one copies it to Mooring without changing their files.",
   "9a1ac671f6981a2e": "This provider is installed but disabled for new sessions in Mooring.",
   "a0356ef7ce6e3bb8": "mooring command",
-  "b90858e4632dc558": "Mooring home",
   "772a0f3ffa1f7145": "Mooring could not read the folder's path.",
   "c070fd5c9a953a45": [
     ["free"],
