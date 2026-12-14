@@ -22,4 +22,4 @@ Repository and package scripts are written in TypeScript with Effect and `effect
 
 ## Exceptions
 
-Thin shell scripts that run before dependencies exist (such as `scripts/fork-build-mac.sh` and `scripts/fork-redelete.sh`) and e2e test files under `scripts/scenarios/` (which run under the `e2e` runner) do not use `effect/cli`.
+Thin shell scripts that run before dependencies exist (such as `scripts/fork-redelete.sh` and the `mise-tasks/mac/` tasks) and e2e test files under `scripts/scenarios/` (which run under the `e2e` runner) do not use `effect/cli`.
