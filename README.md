@@ -10,13 +10,13 @@ Mooring is a personal, desktop-only (macOS arm64) fork of [T3 Code](https://gith
 
 ## Build
 
-On an Apple Silicon Mac with Xcode, `gh` and the fork tag fetched locally:
+On an Apple Silicon Mac with Xcode, [mise](https://mise.jdx.dev), `gh` and the fork tag fetched locally:
 
 ```sh
-scripts/fork-build-mac.sh vX.Y.Z-fork.N
+mise run mac:install vX.Y.Z-fork.N
 ```
 
-It builds `Mooring.app` for that tag in a temporary worktree, with the Linux server archives from the tag's GitHub release, signs it ad hoc, checks it with `fork:verify` and installs it to `/Applications`. Pass `--no-install` to only build it, or `--archives <dir>` to use local archives.
+It builds `Mooring.app` for that tag in a temporary worktree, with the Linux server archives from the tag's GitHub release, signs it ad hoc, checks it with `fork:verify` and installs it to `/Applications`. Pass `--no-install` to only build it, or `--archives <dir>` to use local archives. Each step is also a task of its own (`mise tasks` lists them); see [the release runbook](./docs/operations/03_release.md).
 
 ## Releases
 

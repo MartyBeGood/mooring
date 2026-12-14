@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Run fork:verify on the built Mooring.app and the server archives"
+#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
+
+app=$(built_app)
+node scripts/fork-verify.ts "$app" "$archives"/mooring-"$version"-linux-*.tar.gz

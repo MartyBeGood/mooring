@@ -10,13 +10,23 @@ Mooring releases are fork tags `vX.Y.Z-fork.N`: `X.Y.Z` is the upstream base tag
 
 ## Build the Mac app
 
-On an Apple Silicon Mac with Xcode in `/Applications` and the tag fetched:
+On an Apple Silicon Mac with Xcode in `/Applications`, mise and the tag fetched:
 
 ```sh
-scripts/fork-build-mac.sh vX.Y.Z-fork.N
+mise run mac:install vX.Y.Z-fork.N
 ```
 
-The script builds `Mooring.app` in a temporary worktree at the tag under `~/Library/Caches/mooring-build/<tag>`, downloads and checks the release archives (or copies `--archives <dir>`), bundles them, signs the app ad hoc, runs `fork:verify` on the app and the archives, and installs it to `/Applications` unless `--no-install` is given.
+This builds `Mooring.app` in a temporary worktree at the tag under `~/Library/Caches/mooring-build/<tag>`, downloads and checks the release archives (or copies `--archives <dir>`), bundles them, signs the app ad hoc, runs `fork:verify` on the app and the archives, and installs it to `/Applications` unless `--no-install` is given.
+
+Each step is a task of its own, so the current checkout can be built with an earlier release's archives. The app then carries that release's version, because the archive names must match it:
+
+```sh
+mise run mac:archives vX.Y.Z-fork.N   # skip if ~/Library/Caches/mooring-build/<tag>/archives is already there
+mise run mac:build vX.Y.Z-fork.N      # --src <dir> builds another tree
+mise run mac:sign vX.Y.Z-fork.N
+mise run mac:verify vX.Y.Z-fork.N
+mise run mac:copy vX.Y.Z-fork.N       # quits Mooring and replaces /Applications/Mooring.app
+```
 
 ## Signing
 
