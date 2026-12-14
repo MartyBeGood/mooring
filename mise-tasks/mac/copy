@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="Replace /Applications/Mooring.app with the built app (quits a running Mooring)"
+#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
+
+app=$(built_app)
+osascript -e 'quit app "Mooring"' || true
+rm -rf /Applications/Mooring.app
+ditto "$app" /Applications/Mooring.app
+echo "installed $app"

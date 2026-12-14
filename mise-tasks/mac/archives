@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+#MISE description="Fetch the Linux server archives of a fork release and check them against SHA256SUMS"
+#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N"
+#USAGE flag "--archives <dir>" help="Copy the archives from this folder instead of downloading the GitHub release"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
+
+source_dir=${usage_archives:-}
+if [[ -n $source_dir ]]; then
+  source_dir=$(cd "$source_dir" && pwd)
+else
+  command -v gh >/dev/null || { echo "error: gh not found (needed to download the release archives; pass --archives <dir> to skip)" >&2; exit 1; }
+fi
+
+if [[ $source_dir == "$archives" ]]; then
+  : # Already in place; only check them.
+elif [[ -n $source_dir ]]; then
+  rm -rf "$archives"
+  mkdir -p "$archives"
+  cp "$source_dir"/mooring-*.tar.gz "$source_dir"/SHA256SUMS "$archives/"
+else
+  rm -rf "$archives"
+  mkdir -p "$archives"
+  gh release download "$tag" --repo MartyBeGood/mooring --pattern 'mooring-*.tar.gz' --pattern SHA256SUMS --dir "$archives"
+fi
+
+cd "$archives"
+for key in linux-x64 linux-arm64; do
+  file=mooring-$version-$key.tar.gz
+  grep -Fq "  $file" SHA256SUMS || { echo "error: $file is not listed in SHA256SUMS" >&2; exit 1; }
+  grep -F "  $file" SHA256SUMS | shasum -a 256 -c -
+done

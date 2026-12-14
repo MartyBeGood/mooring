@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Build Mooring.app for a fork tag in a temporary worktree, verify it and install it to /Applications"
+#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N (must exist locally)"
+#USAGE flag "--archives <dir>" help="Copy the archives from this folder instead of downloading the GitHub release"
+#USAGE flag "--no-install" help="Build, sign and verify only"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
+
+repo=$MISE_PROJECT_ROOT
+git -C "$repo" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || { echo "error: tag $tag does not exist locally" >&2; exit 1; }
+worktree=$(dirname "$repo")/mooring-build-$tag
+
+cleanup() {
+  git -C "$repo" worktree remove --force "$worktree" 2>/dev/null || true
+}
+trap cleanup EXIT
+cleanup
+git -C "$repo" worktree prune
+git -C "$repo" worktree add --detach "$worktree" "$tag"
+
+mise run mac:archives "$tag" ${usage_archives:+--archives "$usage_archives"}
+mise run mac:build "$tag" --src "$worktree"
+mise run mac:sign "$tag"
+mise run mac:verify "$tag"
+if [[ ${usage_no_install:-false} != true ]]; then
+  mise run mac:copy "$tag"
+fi
