@@ -113,19 +113,19 @@ describe("DesktopAppLinks", () => {
       name: "packaged macOS",
       isDevelopment: false,
       platform: "darwin" as const,
-      userData: "/tmp/app-data/t3code-v2",
+      userData: "/tmp/app-data/mooring",
     },
     {
       name: "packaged Windows",
       isDevelopment: false,
       platform: "win32" as const,
-      userData: "/tmp/app-data/t3code-v2",
+      userData: "/tmp/app-data/mooring",
     },
     {
       name: "development",
       isDevelopment: true,
       platform: "win32" as const,
-      userData: "/tmp/app-data/t3code-dev",
+      userData: "/tmp/app-data/mooring-dev",
     },
   ])(
     "sets up before startup can yield to the event loop ($name)",
@@ -145,7 +145,7 @@ describe("DesktopAppLinks", () => {
         "requestSingleInstanceLock",
         "on:second-instance",
         "on:open-url",
-        ...(isDevelopment ? ["setAsDefaultProtocolClient:t3code-dev"] : []),
+        ...(isDevelopment ? ["setAsDefaultProtocolClient:mooring-dev"] : []),
       ]);
     },
   );
@@ -159,7 +159,7 @@ describe("DesktopAppLinks", () => {
 
         assert.deepEqual(
           events.filter((event) => event.startsWith("setAsDefaultProtocolClient:")),
-          isDevelopment ? ["setAsDefaultProtocolClient:t3code-dev"] : [],
+          isDevelopment ? ["setAsDefaultProtocolClient:mooring-dev"] : [],
         );
       }),
   );
@@ -186,12 +186,12 @@ describe("DesktopAppLinks", () => {
   );
 
   it.effect(
-    "routes a t3code app link from open-url and from a second instance's argv to the window",
+    "routes a mooring app link from open-url and from a second instance's argv to the window",
     () => {
       const listeners = new Map<string, (...args: unknown[]) => void>();
       const received: string[] = [];
-      const fromOpenUrl = "t3code://new?prompt=hi";
-      const fromArgv = "t3code://threads/env-1/thread-1";
+      const fromOpenUrl = "mooring://new?prompt=hi";
+      const fromArgv = "mooring://threads/env-1/thread-1";
       const delivered = Promise.withResolvers<void>();
       const revealed = vi.fn();
       const electronApp = {
@@ -278,10 +278,10 @@ describe("DesktopAppLinks", () => {
   it.effect("delivers each queued startup link once, before later links", () => {
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const received: string[] = [];
-    const first = "t3code://new?prompt=first";
-    const second = "t3code://threads/env-1/thread-1";
-    const later = "t3code://new?prompt=later";
-    const launchPair = "t3code://pair?pairingUrl=https%3A%2F%2Fvps.example.com%2F%23token%3Dabc";
+    const first = "mooring://new?prompt=first";
+    const second = "mooring://threads/env-1/thread-1";
+    const later = "mooring://new?prompt=later";
+    const launchPair = "mooring://pair?pairingUrl=https%3A%2F%2Fvps.example.com%2F%23token%3Dabc";
     const delivered = Promise.withResolvers<void>();
     const electronApp = {
       on: (name: string, listener: (...args: unknown[]) => void) =>
@@ -345,9 +345,9 @@ describe("DesktopAppLinks", () => {
         assert.deepEqual(
           events,
           lockTaken
-            ? ["setPath:userData:/tmp/app-data/t3code-v2", "requestSingleInstanceLock", "quit"]
+            ? ["setPath:userData:/tmp/app-data/mooring", "requestSingleInstanceLock", "quit"]
             : [
-                "setPath:userData:/tmp/app-data/t3code-v2",
+                "setPath:userData:/tmp/app-data/mooring",
                 "requestSingleInstanceLock",
                 "on:second-instance",
                 "on:open-url",
@@ -379,19 +379,19 @@ it.effect(
       const appLinks = yield* DesktopAppLinks.DesktopAppLinks;
       yield* appLinks.configure;
       const event = { preventDefault: vi.fn() };
-      listeners.get("open-url")!(event, "t3code-dev://app/auth/callback?code=oauth-code");
-      listeners.get("open-url")!(event, "t3code://app/welcome");
+      listeners.get("open-url")!(event, "mooring-dev://app/auth/callback?code=oauth-code");
+      listeners.get("open-url")!(event, "mooring://app/welcome");
       assert.equal(loadURL.mock.calls.length, 0);
       assert.equal(event.preventDefault.mock.calls.length, 0);
       listeners.get("second-instance")!({}, [
         "t3",
-        "t3code-dev://app/settings/providers?instanceId=work&code=never-forward",
+        "mooring-dev://app/settings/providers?instanceId=work&code=never-forward",
       ]);
       yield* Effect.promise(() => revealed.promise);
       assert.deepEqual(loadURL.mock.calls, [
-        ["t3code-dev://app/settings/providers?instanceId=work"],
+        ["mooring-dev://app/settings/providers?instanceId=work"],
       ]);
-      listeners.get("open-url")!(event, "t3code-dev://app/welcome#agents:machine-id");
+      listeners.get("open-url")!(event, "mooring-dev://app/welcome#agents:machine-id");
       assert.equal(event.preventDefault.mock.calls.length, 1);
     }).pipe(
       Effect.scoped,
@@ -498,7 +498,7 @@ it.effect("hands web and app links to the renderer and leaves other links alone"
         }),
     } as unknown as ElectronApp.ElectronApp["Service"];
     const received: Array<string> = [];
-    const pairLink = "t3code://pair?pairingUrl=https%3A%2F%2Fvps.example.com%2F%23token%3Dabc";
+    const pairLink = "mooring://pair?pairingUrl=https%3A%2F%2Fvps.example.com%2F%23token%3Dabc";
     yield* Effect.gen(function* () {
       const appLinks = yield* DesktopAppLinks.DesktopAppLinks;
       yield* appLinks.configure;
@@ -509,18 +509,18 @@ it.effect("hands web and app links to the renderer and leaves other links alone"
       };
       assert.strictEqual(open("https://example.com/page"), 1);
       assert.strictEqual(open("http://localhost:3000/"), 1);
-      assert.strictEqual(open("t3code://new?prompt=hi"), 1);
-      assert.strictEqual(open("t3code://threads/env-1/thread-1"), 1);
+      assert.strictEqual(open("mooring://new?prompt=hi"), 1);
+      assert.strictEqual(open("mooring://threads/env-1/thread-1"), 1);
       assert.strictEqual(open(pairLink), 1);
-      assert.strictEqual(open("t3code://pair"), 0);
+      assert.strictEqual(open("mooring://pair"), 0);
       assert.strictEqual(open("mailto:hello@example.com"), 0);
-      assert.strictEqual(open("t3code://somewhere-else"), 0);
+      assert.strictEqual(open("mooring://somewhere-else"), 0);
       yield* Effect.yieldNow;
       assert.deepStrictEqual(received, [
         "https://example.com/page",
         "http://localhost:3000/",
-        "t3code://new?prompt=hi",
-        "t3code://threads/env-1/thread-1",
+        "mooring://new?prompt=hi",
+        "mooring://threads/env-1/thread-1",
         pairLink,
       ]);
     }).pipe(

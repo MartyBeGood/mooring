@@ -1,7 +1,6 @@
 import { NotificationSettings } from "./NotificationSettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
-import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -153,7 +152,12 @@ function AboutVersionSection() {
       <SettingsRow
         id={setting("app-version").id}
         title={<AboutVersionTitle />}
-        description={gt`Current version of the application.`}
+        description={
+          <>
+            {gt`Current version of the application.`}
+            <span className="block">{gt`Unofficial fork of T3 Code, not affiliated with T3 Tools, Inc.`}</span>
+          </>
+        }
       />
       {hasDesktopBridge ? <CliCommandSettingsRow /> : null}
     </>
@@ -2211,20 +2215,8 @@ export function AboutSettingsPanel() {
 
       <SettingsSection id="legal" title={gt`Legal`}>
         <SettingsRow
-          {...setting("privacy-policy")}
-          control={
-            <Button
-              render={<a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />}
-              size="sm"
-              variant="outline"
-            >
-              <T>View policy</T>
-            </Button>
-          }
-        />
-        <SettingsRow
           {...setting("open-source-licenses")}
-          description={gt`Notices for dependencies, assets, and optional tools used by T3 Code.`}
+          description={gt`Notices for dependencies, assets, and optional tools used by Mooring.`}
           control={
             <Button
               render={<Link to="/settings/open-source-licenses" />}

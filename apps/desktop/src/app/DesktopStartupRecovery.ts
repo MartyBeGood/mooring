@@ -44,12 +44,12 @@ export function buildStartupRecoveryHtml(input: {
   readonly logDir: string;
 }): string {
   const output = input.failure.output.trim();
-  const title = escapeHtml(m(msg("T3 Code could not start")));
+  const title = escapeHtml(m(msg("Mooring could not start")));
   const managedPolicyNotice = input.managedPolicy
     ? `<p>${escapeHtml(
         m(
           msg(
-            "Your organization's managed policy stopped T3 Code from starting. Send the details below to your IT administrator.",
+            "Your organization's managed policy stopped Mooring from starting. Send the details below to your IT administrator.",
           ),
         ),
       )}</p>`
@@ -69,7 +69,7 @@ pre{flex:1;min-height:60px;margin:0;overflow:auto;background:var(--code);border:
 ${managedPolicyNotice}
 <div class="actions">${actionLink("copy", m(msg("Copy details")))}${actionLink("quit", m(msg({ context: "button, quits the app" })`Quit`))}</div>
 <pre>${escapeHtml(output.length > 0 ? output : m(msg("The server wrote no output.")))}</pre>
-<p class="muted">${escapeHtml(m(msg`Version ${{ version: input.appVersion }}. T3 Code tries again in the background. Logs: ${{ logDir: input.logDir }}`))}</p>
+<p class="muted">${escapeHtml(m(msg`Version ${{ version: input.appVersion }}. Mooring tries again in the background. Logs: ${{ logDir: input.logDir }}`))}</p>
 </body></html>`;
 }
 
@@ -122,7 +122,7 @@ export const listen: Effect.Effect<
         const failure = yield* Ref.get(failureRef);
         if (Option.isNone(failure)) return;
         yield* electronShell.copyText(
-          `T3 Code ${environment.appVersion} (${environment.platform} ${environment.processArch}) could not start.\n${failure.value.reason}\n\n${failure.value.output}`,
+          `Mooring ${environment.appVersion} (${environment.platform} ${environment.processArch}) could not start.\n${failure.value.reason}\n\n${failure.value.output}`,
         );
         return;
       }
@@ -157,7 +157,7 @@ export const listen: Effect.Effect<
           minWidth: 420,
           minHeight: 320,
           show: false,
-          title: m(msg("T3 Code could not start")),
+          title: m(msg("Mooring could not start")),
           autoHideMenuBar: true,
           backgroundColor: shouldUseDarkColors ? "#000000" : "#ffffff",
           webPreferences: {

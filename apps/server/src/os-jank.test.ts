@@ -8,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as NodeChildProcess from "node:child_process";
 import { assert, vi } from "vite-plus/test";
 
-import { fixPath, refreshWindowsPath } from "./os-jank.ts";
+import { fixPath, refreshWindowsPath, resolveBaseDir } from "./os-jank.ts";
 
 vi.mock("node:child_process", { spy: true });
 
@@ -151,4 +151,14 @@ effectIt.effect("adds a directory an installer wrote to the registry after launc
 
     assert.deepEqual(env, { PATH: `C:\\Tools;C:\\Windows;${installed}` });
   }),
+);
+
+effectIt.effect("resolves the default base dir under ~/.local/state/mooring", () =>
+  Effect.gen(function* () {
+    assert.equal(yield* resolveBaseDir(undefined), "/home/me/.local/state/mooring");
+    assert.equal(yield* resolveBaseDir("/x"), "/x");
+  }).pipe(
+    Effect.provideService(HostProcess.HomeDirectory, "/home/me"),
+    Effect.provide(NodeServices.layer),
+  ),
 );

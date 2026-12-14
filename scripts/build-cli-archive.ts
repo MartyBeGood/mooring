@@ -27,6 +27,7 @@ import {
   resolveFffNativeDependencies,
   STAGE_INSTALL_ARGS,
 } from "./build-desktop-artifact.ts";
+import { applyWebBrandAssets } from "./apply-web-brand-assets.ts";
 import { assertLinuxArm64PageCompatibility } from "./lib/linux-arm64-sea.ts";
 import { selectCliRuntimeExternalDependencies } from "./lib/cli-external-packages.ts";
 import { signWithJsign } from "./lib/windows-jsign.ts";
@@ -249,7 +250,10 @@ const removeNestedBinDirectories = Effect.fn("build-cli-archive.removeNestedBinD
   },
 );
 
-const stageWebClient = Effect.fn("stageWebClient")(function* (source: string, target: string) {
+export const stageWebClient = Effect.fn("stageWebClient")(function* (
+  source: string,
+  target: string,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.copy(source, target);
@@ -259,6 +263,7 @@ const stageWebClient = Effect.fn("stageWebClient")(function* (source: string, ta
   for (const entry of maps) {
     yield* fs.remove(path.join(target, entry), { force: true });
   }
+  yield* applyWebBrandAssets("production", target);
 });
 
 /** Node links libatomic.so.1, which Ubuntu server and container images lack, so t3 carries its own. */
