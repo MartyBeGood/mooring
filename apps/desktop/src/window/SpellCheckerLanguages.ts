@@ -1,3 +1,5 @@
+import type * as Electron from "electron";
+
 /** The only Chromium locale packaged builds ship, so Electron seeds the spellchecker with it. */
 const PACKAGED_DEFAULT_LANGUAGE = "en-US";
 
@@ -47,4 +49,16 @@ export const resolveSpellCheckerLanguages = (
   if (languages.length === 0) return undefined;
   if (languages.length === 1 && languages[0] === PACKAGED_DEFAULT_LANGUAGE) return undefined;
   return languages;
+};
+
+/**
+ * Points Chromium's dictionary downloads at a dead loopback port as soon as the app is ready. The default session's spellchecker starts loading dictionaries when the session is first used after ready, and fetches them from Google unless the URL is already set by then; the URL is process-wide.
+ */
+export const blockDictionaryDownloadsOnReady = (
+  app: Pick<Electron.App, "isReady" | "once">,
+  defaultSession: () => Pick<Electron.Session, "setSpellCheckerDictionaryDownloadURL">,
+): void => {
+  const block = () => defaultSession().setSpellCheckerDictionaryDownloadURL("http://127.0.0.1:9/");
+  if (app.isReady()) block();
+  else app.once("ready", block);
 };

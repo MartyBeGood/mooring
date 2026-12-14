@@ -722,6 +722,7 @@ ${{ url: truncateForPrompt(url) }}`),
           const browserSession = session.fromPartition(partition);
           // Each session has its own dictionaries; the app window's follow the OS the same way.
           if (platform !== "darwin") {
+            browserSession.setSpellCheckerDictionaryDownloadURL("http://127.0.0.1:9/");
             const spellCheckerLanguages = resolveSpellCheckerLanguages(
               browserSession.getSpellCheckerLanguages(),
               preferredSystemLanguages,
