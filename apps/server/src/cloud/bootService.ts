@@ -1,4 +1,3 @@
-import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
@@ -12,10 +11,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import { CliError } from "effect/cli";
-import { HttpClient } from "effect/http";
 import * as Schema from "effect/Schema";
-
-import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
 
 import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -38,7 +34,6 @@ import {
   pinnedRuntimeVersionsDir,
   type PinnedRuntimePaths,
   type PinnedRuntimePreflightBlockedError,
-  type PinnedRuntimeProgress,
 } from "./pinnedRuntime.ts";
 import {
   SERVICE_LAUNCHER_PROTOCOL,
@@ -801,7 +796,6 @@ export class BootService extends Context.Service<
     readonly install: (options?: {
       readonly allowDowngrade?: boolean;
       readonly start?: boolean;
-      readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
     }) => Effect.Effect<BootServicePlan, BootServiceError>;
     /**
      * Only when the unit serves this base dir: the unit name is per user, so
@@ -835,12 +829,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
 }) {
   const hostExecPath = yield* HostProcess.ExecutablePath;
   const platform = yield* HostProcess.Platform;
-  const arch = yield* HostProcess.Architecture;
   const uid = yield* HostProcess.UserId;
-  const httpClient = yield* HttpClient.HttpClient;
-  const releaseBaseUrl = Option.getOrUndefined(
-    yield* Config.String(CLI_RELEASE_BASE_URL_ENV).pipe(Config.option),
-  );
   const homeDir = yield* Config.String(platform === "win32" ? "USERPROFILE" : "HOME").pipe(
     Config.withDefault(""),
   );
@@ -1326,33 +1315,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     return problems;
   });
 
-  // Reuse the desktop marker so already released servers recognize the restart.
-  const restartMarker = path.join(input.baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
-  const markRestart = fs.writeFileString(restartMarker, "", { mode: 0o600 }).pipe(
-    Effect.as(true),
-    Effect.catch((error) =>
-      Effect.logWarning("Could not mark the service restart", {
-        errorTag: error._tag,
-      }).pipe(Effect.as(false)),
-    ),
-  );
-  const stopForRestart = (steps: ReadonlyArray<BootServiceStep>, queued = false) =>
-    Effect.acquireUseRelease(
-      markRestart,
-      () => runSteps(steps),
-      (marked, exit) =>
-        // When a restart is queued, the outgoing server still needs to read the marker.
-        marked && (!queued || Exit.isFailure(exit))
-          ? fs.remove(restartMarker, { force: true }).pipe(Effect.ignore)
-          : Effect.void,
-    );
   const handOffRestart = (handoff: BootServiceHandoff) =>
-    runSteps(handoff.prepare).pipe(Effect.andThen(stopForRestart(handoff.restart, true)));
+    runSteps(handoff.prepare).pipe(Effect.andThen(runSteps(handoff.restart)));
 
   const install = Effect.fn("cloud.boot_service.install")(function* (options?: {
     readonly allowDowngrade?: boolean;
     readonly start?: boolean;
-    readonly onProgress?: (progress: PinnedRuntimeProgress) => void;
   }) {
     let manager = yield* requireManager;
     if (manager.kind === "systemd" && systemdUnsafeValue(plan)) {
@@ -1395,16 +1363,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     }
 
     yield* ensurePinnedRuntimeInstalled({
-      ...(options?.onProgress === undefined ? {} : { onProgress: options.onProgress }),
       baseDir: input.baseDir,
       version: input.cliVersion,
       fs,
       path,
-      runner,
-      httpClient,
       platform,
-      arch,
-      releaseBaseUrl,
       validate: (runtime) =>
         runStagedServicePreflight({
           runner,
@@ -1462,7 +1425,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
         ? manager.handoff
         : undefined;
     if (installed && start && handoff === undefined) {
-      yield* stopForRestart(manager.stop);
+      yield* runSteps(manager.stop);
     }
 
     // State first, then unit. The launcher acquires only one at a time, and a
@@ -1600,7 +1563,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       yield* handOffRestart(manager.handoff);
       return "queued" as const;
     }
-    yield* stopForRestart(manager.stop);
+    yield* runSteps(manager.stop);
     yield* runSteps(manager.activate).pipe(
       Effect.tapError(() => runSteps(manager.restart).pipe(Effect.ignore)),
     );

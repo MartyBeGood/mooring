@@ -72,20 +72,15 @@ describe("Spec: Onboarding, Pairing, and SSH", () => {
         httpBaseUrl: "https://future.example.test",
         orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION + 1,
       });
-      const selfUpdatable = Story.Host.define("env-self-update", {
-        label: "Older Self-Updatable",
+      const olderHost = Story.Host.define("env-older-pair", {
+        label: "Older Server",
         httpBaseUrl: "https://older.example.test",
         orchestrationProtocolVersion: ORCHESTRATION_PROTOCOL_VERSION - 1,
-        capabilities: {
-          repositoryIdentity: true,
-          connectionProbe: true,
-          serverSelfUpdate: "boot-service",
-        },
       });
 
       return Story.make({
         name: "pairing-security-and-compatibility-guards",
-        hosts: [hostA, attacker, outdated, selfUpdatable],
+        hosts: [hostA, attacker, outdated, olderHost],
       })(
         Story.Client.pair(hostA, { pairingCode: "init-code" }),
         Story.Client.awaitConnected(hostA, { minGeneration: 1 }),
@@ -118,9 +113,12 @@ describe("Spec: Onboarding, Pairing, and SSH", () => {
         }),
         Connection.expectStorage(hostA, { disabled: true }),
 
-        // Outdated self-updatable host can be paired without unsupported rejection.
-        Story.Client.pair(selfUpdatable, { pairingCode: "self-update-code" }),
-        Connection.expectEntry(selfUpdatable, { unsupported: false }),
+        // An older host is refused too: Mooring cannot update a server.
+        Onboarding.expectPairBlocked(olderHost, {
+          pairingCode: "unused-code",
+          reason: "unsupported",
+          expectZeroTokenExchanges: true,
+        }),
       );
     },
   );
@@ -241,16 +239,14 @@ describe("Spec: Onboarding, Pairing, and SSH", () => {
         Story.Client.pair(legacyHost, { pairingCode: "legacy-code" }),
         Onboarding.expectStorage(legacyHost, { someCredentialTag: "BearerConnectionCredential" }),
 
-        // Re-pairing a disabled + unsupported environment re-enables it and clears compatibility flags.
+        // Re-pairing a disabled + unsupported environment re-enables it and clears the refusal.
         Story.Client.setEnabled(legacyHost, false),
         Connection.setCompatibility(legacyHost, {
           reason: "unsupported",
           detail: "Update server",
-          serverUpdateRequired: true,
         }),
         Story.Client.pair(legacyHost, { pairingCode: "re-pair-code" }),
         Connection.expectEntry(legacyHost, { enabled: true, unsupported: false }),
-        Onboarding.expectRoutes(legacyHost, { serverUpdateRequiredCleared: true }),
 
         // Pairing an ID owned by a platform-managed primary leaves it untouched.
         Story.Client.setPlatformPrimary(primaryHost),

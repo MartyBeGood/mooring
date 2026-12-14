@@ -246,15 +246,11 @@ export const Onboarding = {
     expected: {
       readonly includes?: ReadonlyArray<ConnectionCatalogEntry["target"]["_tag"]>;
       readonly excludes?: ReadonlyArray<ConnectionCatalogEntry["target"]["_tag"]>;
-      readonly serverUpdateRequiredCleared?: boolean;
     },
   ): StoryStep {
     return expectStep(`verify onboarding routes for ${ref.environmentId}`, (state) =>
       Effect.gen(function* () {
         const entry = yield* requireEntry(state, ref);
-        if (expected.serverUpdateRequiredCleared === true) {
-          expect(entry.serverUpdateRequired).toBeUndefined();
-        }
         const tags = allRoutes(entry).map((r) => r.target._tag);
         for (const tag of expected.includes ?? []) expect(tags).toContain(tag);
         for (const tag of expected.excludes ?? []) expect(tags).not.toContain(tag);

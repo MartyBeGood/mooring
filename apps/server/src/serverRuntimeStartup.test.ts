@@ -414,7 +414,6 @@ const layerStartupDependencies = (options: {
         ServiceLauncherClient.ServiceLauncherClient.of({
           managed: false,
           protocol: undefined,
-          requestUpdate: () => Effect.succeed("unused"),
           prepareTrial: () => Effect.undefined,
         }),
     ),
@@ -585,7 +584,6 @@ it.effect("parks automatic pull until activation without delaying command readin
       launcherClient: ServiceLauncherClient.ServiceLauncherClient.of({
         managed: true,
         protocol: SERVICE_LAUNCHER_PROTOCOL,
-        requestUpdate: () => Effect.succeed("unused"),
         prepareTrial: () =>
           Deferred.succeed(prepared, undefined).pipe(
             Effect.andThen(Deferred.await(commitTrial)),

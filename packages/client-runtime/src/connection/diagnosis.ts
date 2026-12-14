@@ -36,7 +36,7 @@ export interface ConnectionDiagnosisInput {
 
 interface Located {
   readonly hop: ConnectionHop;
-  readonly cause: ConnectionFailureCause | "offline" | "outdated" | null;
+  readonly cause: ConnectionFailureCause | "offline" | null;
   /** The failure named no hop, so the hops before this one were never probed. */
   readonly guessed?: true;
 }
@@ -45,9 +45,6 @@ function locate(input: ConnectionDiagnosisInput): Located | null {
   const failure = input.state.lastFailure;
   if (input.state.network === "offline" || input.state.phase === "offline") {
     return { hop: "device", cause: "offline" };
-  }
-  if (failure?._tag === "ConnectionBlockedError" && failure.serverUpdateRequired) {
-    return { hop: "server", cause: "outdated" };
   }
   if (failure?.hop !== undefined) {
     return { hop: failure.hop, cause: failure.failureCause ?? null };
@@ -67,8 +64,6 @@ function headline(
   switch (located.cause) {
     case "offline":
       return resolve(msg("This device is offline"));
-    case "outdated":
-      return resolve(msg`${{ host }} runs an older T3 Code`);
     case "clock_skew":
       return resolve(msg("This device's clock is off"));
     case "session_expired":
@@ -104,8 +99,6 @@ function steps(
   switch (located.cause) {
     case "offline":
       return [resolve(msg("Connect this device to the internet. T3 Code reconnects on its own."))];
-    case "outdated":
-      return [resolve(msg`Update T3 Code on ${{ host }}.`)];
     case "clock_skew":
       return [
         resolve(
