@@ -122,7 +122,6 @@ const LOGIN_SHELL_ENV_NAMES = [
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
   "T3CODE_FEATURE_FLAGS",
-  "T3CODE_RELEASE_BASE_URL",
   "__MISE_DIFF",
   "JAVA_HOME",
   "PNPM_HOME",
@@ -590,7 +589,6 @@ const installPosixEnvironment = Effect.fn("desktop.shellEnvironment.installPosix
       "GH_CONFIG_DIR",
       "GLAB_CONFIG_DIR",
       "T3CODE_FEATURE_FLAGS",
-      "T3CODE_RELEASE_BASE_URL",
     ] as const) {
       if (!config.env[name] && shellEnvironment[name]) {
         config.env[name] = shellEnvironment[name];

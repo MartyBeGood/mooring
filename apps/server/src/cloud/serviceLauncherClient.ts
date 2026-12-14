@@ -42,7 +42,6 @@ export class ServiceLauncherClientError extends Schema.TaggedError<ServiceLaunch
     operation: Schema.Literals([
       "decode-context",
       "version-mismatch",
-      "unmanaged",
       "send",
       "disconnect",
       "timeout",
@@ -56,8 +55,6 @@ export class ServiceLauncherClientError extends Schema.TaggedError<ServiceLaunch
         return "The service launcher supplied invalid startup context.";
       case "version-mismatch":
         return "The service launcher started a different t3 version.";
-      case "unmanaged":
-        return "This server is not managed by the launcher.";
       case "send":
         return "Could not send a request to the service launcher.";
       case "disconnect":
@@ -65,18 +62,6 @@ export class ServiceLauncherClientError extends Schema.TaggedError<ServiceLaunch
       case "timeout":
         return "The service launcher did not respond within 30 seconds.";
     }
-  }
-}
-
-export class ServiceLauncherRejectedError extends Schema.TaggedError<ServiceLauncherRejectedError>()(
-  "ServiceLauncherRejectedError",
-  {
-    targetVersion: Schema.String,
-    reason: Schema.String,
-  },
-) {
-  override get message(): string {
-    return this.reason;
   }
 }
 
@@ -122,10 +107,6 @@ export class ServiceLauncherClient extends Context.Service<
     /** The supervising launcher's protocol. A remote update never replaces the launcher,
         so it can be older than this runtime's own. */
     readonly protocol: SupportedLauncherProtocol | undefined;
-    readonly requestUpdate: (input: {
-      readonly targetVersion: string;
-      readonly dbPath: string;
-    }) => Effect.Effect<string, ServiceLauncherClientError | ServiceLauncherRejectedError>;
     /** Owned `t3` launchers move to the new runtime only when this start commits the trial. */
     readonly prepareTrial: (input: {
       readonly baseDir: string;
@@ -391,11 +372,6 @@ export const make = Effect.fn("cloud.service_launcher_client.make")(function* (o
     accept: (reply: ServiceLauncherParentMessage) => boolean,
   ) =>
     Effect.callback<ServiceLauncherParentMessage, ServiceLauncherClientError>((resume) => {
-      if (!managed) {
-        resume(Effect.fail(new ServiceLauncherClientError({ operation: "unmanaged" })));
-        return;
-      }
-
       let settled = false;
       const cleanup = () => {
         host.off("message", onMessage);
@@ -438,25 +414,6 @@ export const make = Effect.fn("cloud.service_launcher_client.make")(function* (o
       }),
     );
 
-  const requestUpdate = (input: { readonly targetVersion: string; readonly dbPath: string }) =>
-    exchange(
-      { type: "request-update", ...input },
-      (reply) => reply.type === "update-accepted" || reply.type === "update-rejected",
-    ).pipe(
-      Effect.flatMap((reply) =>
-        reply.type === "update-accepted"
-          ? Effect.succeed(reply.updateId)
-          : reply.type === "update-rejected"
-            ? Effect.fail(
-                new ServiceLauncherRejectedError({
-                  targetVersion: input.targetVersion,
-                  reason: reply.reason,
-                }),
-              )
-            : Effect.die("service launcher returned an impossible update response"),
-      ),
-    );
-
   const pending = context?.update?.status === "pending" ? context.update : undefined;
   const outcome =
     context?.update === undefined || context.update.status === "pending"
@@ -496,7 +453,6 @@ export const make = Effect.fn("cloud.service_launcher_client.make")(function* (o
   return ServiceLauncherClient.of({
     managed,
     protocol: context?.protocol,
-    requestUpdate,
     prepareTrial,
   });
 });

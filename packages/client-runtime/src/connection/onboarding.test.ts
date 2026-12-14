@@ -62,7 +62,6 @@ function layerPairingHttp(
     readonly failExchange?: boolean;
     readonly failExchangeDpopReason?: DpopFailureReason;
     readonly protocolVersion?: number;
-    readonly selfUpdate?: boolean;
     readonly grantScopes?: ReadonlyArray<AuthEnvironmentScope>;
     readonly exchangeGate?: { readonly reached: () => void; readonly release: Promise<void> };
     readonly accessTokenRenewal?: boolean;
@@ -92,7 +91,6 @@ function layerPairingHttp(
           orchestrationProtocolVersion: options?.protocolVersion ?? ORCHESTRATION_PROTOCOL_VERSION,
           capabilities: {
             repositoryIdentity: true,
-            ...(options?.selfUpdate === true ? { serverSelfUpdate: "boot-service" } : {}),
             ...(options?.accessTokenRenewal === true ? { accessTokenRenewal: true } : {}),
           },
         }),
@@ -445,46 +443,6 @@ describe("connection onboarding", () => {
         expect.arrayContaining(["https://remote.example.test/", "https://lan.example.test/"]),
       );
     }).pipe(Effect.provide(layerPairingOnboarding())),
-  );
-
-  it.effect(
-    "re-pairs an outdated self-updatable environment so its connection can be rechecked",
-    () =>
-      Effect.gen(function* () {
-        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-        const onboarding = yield* Onboarding.ConnectionOnboarding;
-        yield* registerSwitchedOffEnvironment;
-        yield* registry.setCompatibility(
-          PAIRED_ENVIRONMENT_ID,
-          new ConnectionBlockedError({
-            reason: "unsupported",
-            detail: "The saved server needs an update.",
-            serverUpdateRequired: true,
-          }),
-        );
-        expect(
-          (yield* SubscriptionRef.get(registry.entries)).get(PAIRED_ENVIRONMENT_ID),
-        ).toMatchObject({
-          enabled: false,
-          serverUpdateRequired: true,
-        });
-
-        const environmentId = yield* onboarding.registerPairing(PAIRING_INPUT);
-
-        expect(environmentId).toBe(PAIRED_ENVIRONMENT_ID);
-        const entry = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
-        expect(entry?.enabled).toBe(true);
-        expect(entry?.unsupportedReason).toBeUndefined();
-        expect(entry?.serverUpdateRequired).toBeUndefined();
-        expect(entry?.profile).toEqual(Option.some(PAIRED_PROFILE));
-      }).pipe(
-        Effect.provide(
-          layerPairingOnboarding({
-            protocolVersion: ORCHESTRATION_PROTOCOL_VERSION - 1,
-            selfUpdate: true,
-          }),
-        ),
-      ),
   );
 
   it.effect.each([

@@ -1971,27 +1971,10 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("archive upload
   });
 });
 
-describe("SSH launch during desktop update", () => {
-  it.effect("archive launcher reuses the replacement without host Node", () =>
+describe("SSH launch reuse", () => {
+  it.effect("reuses a recorded managed server without runtime metadata", () =>
     Effect.gen(function* () {
-      const script = yield* captureLauncherFor({ ...ARCHIVE_RUNNER, archiveVersion: "1.2.3" });
-      const result = runLauncher(script, {
-        archive: true,
-        marker: { startedAt: 0, expiresAt: 60_000 },
-        readyAt: 2_000,
-      });
-      assert.deepEqual(result.output, { remotePort: 4888, serverKind: "external" });
-      assert.equal(result.now, 2_000);
-      assert.isFalse(result.events.some((event) => event.startsWith("start ")));
-    }),
-  );
-
-  it.effect("reuses a recorded managed server without runtime metadata or an update wait", () =>
-    Effect.gen(function* () {
-      const result = runLauncher(yield* captureLauncher, {
-        marker: { startedAt: 0, expiresAt: 60_000 },
-        recordedKind: "managed",
-      });
+      const result = runLauncher(yield* captureLauncher, { recordedKind: "managed" });
       assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
       assert.equal(result.now, 0);
       assert.isFalse(result.events.some((event) => event.startsWith("kill ")));
@@ -2082,13 +2065,21 @@ describe("SSH launch during desktop update", () => {
     }),
   );
 
-  it.effect("starts immediately without a marker", () =>
+  it.effect.each([
+    ["node", false],
+    ["archive", true],
+  ] as const)("%s launch ignores a leftover update marker", ([, archive]) =>
     Effect.gen(function* () {
-      const result = runLauncher(yield* captureLauncher, {});
+      const script = archive
+        ? yield* captureLauncherFor({ ...ARCHIVE_RUNNER, archiveVersion: "1.2.3" })
+        : yield* captureLauncher;
+      const result = runLauncher(script, {
+        archive,
+        marker: { startedAt: 0, expiresAt: 60_000 },
+      });
       assert.deepEqual(result.output, { remotePort: 5999, serverKind: "managed" });
       assert.equal(result.now, 0);
       assert.equal(result.events.filter((event) => event.startsWith("start ")).length, 1);
-      assert.equal(result.events.filter((event) => event.startsWith("marker ")).length, 1);
       assert.equal(result.events.filter((event) => event.startsWith("runtime ")).length, 1);
     }),
   );

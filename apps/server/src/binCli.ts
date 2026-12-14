@@ -27,7 +27,6 @@ import { feedbackCommand } from "./cli/feedback.ts";
 import { threadCommand } from "./cli/thread.ts";
 import { workflowCommand } from "./cli/workflow.ts";
 import { runDefaultServerCommand, serveCommand, startCommand } from "./cli/server.ts";
-import { updateCommand } from "./cli/update.ts";
 import {
   confirmCliInstall,
   inTerminalForeground,
@@ -82,7 +81,6 @@ export const makeCli = () =>
       upCommand,
       statusCommand,
       serviceCommand,
-      updateCommand,
       installCommand,
       uninstallCommand,
       // bin.ts runs the bare service invocation; this keeps flags and help working like other commands.
