@@ -4,21 +4,20 @@ Run T3 Code as a background user service on Linux, macOS, or Windows so your hos
 
 ## Manage the service
 
-Install the `t3` CLI first ([Command line](./install.md#command-line)), then run these commands on the host machine:
+Install the `t3` CLI first ([Command line](./install.md#command-line)), then run these commands on the host machine.
+On Mooring the background service cannot be installed because Mooring does not download servers; launch the server over SSH from the desktop app instead.
 
-| Task                                    | Command                                                   |
-| --------------------------------------- | --------------------------------------------------------- |
-| Set up access from other devices        | `t3 up`                                                   |
-| Check how other devices reach it        | `t3 status`                                               |
-| Install and start (or repair)           | `t3 service install`                                      |
-| Check status and log path               | `t3 service status`                                       |
-| Update to a newer release               | `t3 update`                                               |
-| Restart                                 | `t3 service restart`                                      |
-| Stop and remove from startup            | `t3 service uninstall`                                    |
-| Remove service, launcher, and downloads | `t3 uninstall` (keeps `~/.t3/userdata` and `service.env`) |
+| Task                                   | Command                                                   |
+| -------------------------------------- | --------------------------------------------------------- |
+| Set up access from other devices       | `t3 up`                                                   |
+| Check how other devices reach it       | `t3 status`                                               |
+| Install and start (or repair)          | `t3 service install`                                      |
+| Check status and log path              | `t3 service status`                                       |
+| Restart                                | `t3 service restart`                                      |
+| Stop and remove from startup           | `t3 service uninstall`                                    |
+| Remove service, launcher, and runtimes | `t3 uninstall` (keeps `~/.t3/userdata` and `service.env`) |
 
 - Pairing codes are never written to logs; run `t3 pair` or `t3 up` on the host to connect a device.
-- `t3 update` asks before restarting (pass `--yes` in scripts). Pin a version with `t3 update 0.0.42`, switch tracks with `--channel nightly`, or downgrade with `--allow-downgrade`.
 
 ## Local network access
 
@@ -26,7 +25,7 @@ New services bind to localhost only. Run `t3 up --lan` (sets `T3CODE_LAN=true` i
 
 ## Configure the service environment
 
-Add `KEY=VALUE` entries to `service.env` in your T3 home directory (`~/.t3/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs and updates.
+Add `KEY=VALUE` entries to `service.env` in your T3 home directory (`~/.t3/service.env` by default). Values are literal (quote spaces or `#`; no shell expansion) and survive installs.
 
 ```dotenv
 T3CODE_PORT=3773

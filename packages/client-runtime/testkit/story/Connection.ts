@@ -190,7 +190,6 @@ export const Connection = {
     compatibility: null | {
       readonly reason: ConnectionBlockedReason;
       readonly detail: string;
-      readonly serverUpdateRequired?: boolean;
     },
   ): StoryStep {
     return doStep(`set compatibility on ${box.environmentId}`, (state) =>

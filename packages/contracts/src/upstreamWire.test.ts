@@ -30,6 +30,15 @@ const upstreamDescriptor = {
     mcpApprovalCodes: true,
     mcpHostedApproval: true,
     agentActivityPublishing: true,
+    // The update keys of every host kind: desktop-managed, boot service and a manual npm install.
+    npmReleaseLookup: true,
+    serverSelfUpdate: "desktop-managed",
+    serverInstallation: { kind: "npm-global", prefix: "/usr/local" },
+    serverSelfUpdateProgress: true,
+    serverUpdateStaging: true,
+    desktopAppUpdate: true,
+    desktopAppChannelSwitch: true,
+    serverUpdateThreadContinuation: true,
   },
 };
 
@@ -150,9 +159,11 @@ describe("upstream v0.1.15 wire", () => {
     expect(session.scopes).toContain("relay:read");
   });
 
-  it("decodes an environment descriptor with agentActivityPublishing and alwaysOn", () => {
+  it("decodes an environment descriptor with agentActivityPublishing, alwaysOn and update capabilities", () => {
     const descriptor = fromWire(ExecutionEnvironmentDescriptor)(upstreamDescriptor);
     expect(descriptor.environmentId).toBe("env-upstream");
+    expect("serverSelfUpdate" in descriptor.capabilities).toBe(false);
+    expect("desktopAppUpdate" in descriptor.capabilities).toBe(false);
   });
 
   it("decodes a webhook schedule with maxDeliveryAgeMinutes and the expired delivery outcome", () => {

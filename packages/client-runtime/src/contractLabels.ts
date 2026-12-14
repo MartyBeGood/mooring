@@ -6,7 +6,6 @@ import {
   type BrowserImportFailureReason,
   isRuntimeModeAbove,
   managedCapabilityDenial as contractsManagedCapabilityDenial,
-  managedUpdatesDenial as contractsManagedUpdatesDenial,
   type ManagedPolicySummary,
   type ProjectCloneSnapshot,
   type ProjectCloneStage,
@@ -72,28 +71,6 @@ export function projectCloneProgressSummary(
   if (snapshot.stalled) parts.push(resolve(msg({ context: "git clone progress" })`Stalled`));
   else if (snapshot.detail) parts.push(snapshot.detail);
   return parts.join(" · ");
-}
-
-/** @public */
-export function managedUpdatesMessage(organization: string, resolve: M = mSource): string {
-  return resolve(msg`${{ organization }} manages T3 Code updates.`);
-}
-
-/** @public */
-export function managedNightlyDeniedMessage(organization: string, resolve: M = mSource): string {
-  return resolve(
-    msg`${{ organization }} manages T3 Code updates. Only stable releases can be installed.`,
-  );
-}
-
-/** @public */
-export function managedUpdatesDenial(
-  summary: ManagedPolicySummary | undefined,
-  resolve: M = mSource,
-): string | undefined {
-  return summary !== undefined && contractsManagedUpdatesDenial(summary) !== undefined
-    ? managedUpdatesMessage(summary.organization, resolve)
-    : undefined;
 }
 
 /** @public */
