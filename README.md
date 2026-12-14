@@ -12,6 +12,17 @@ Mooring ties your coding agents up where the work lives. It multiplexes agent se
 
 It is a personal, desktop-only (macOS arm64) fork of [T3 Code](https://github.com/pingdotgg/t3code), and it keeps to itself: no usage data, identifiers, diagnostics, feedback or crash reports leave your machine.
 
+## What T3 Code has that Mooring doesn't
+
+- Mobile apps (iOS and Android) and Windows and Linux desktop releases
+- The hosted web app at app.t3.codes and T3 Connect: account sign-in, relay, managed tunnels and guest links
+- Tailscale integration
+- Updates of any kind: no app, server or remote self-update; install a newer Mooring build instead
+- Usage analytics, crash reporting, OpenTelemetry export and agent feedback
+- The npm package and install scripts (`npx t3`, `install.sh`) and a standalone background service
+- Server downloads on SSH remotes: Mooring uploads the server bundled in the app over SSH
+- The GitHub star prompt and in-app issue triage
+
 ## Build
 
 On an Apple Silicon Mac with Xcode, [mise](https://mise.jdx.dev), `gh` and the fork tag fetched locally:
