@@ -244,10 +244,10 @@ const listen = (server: NodeNet.Server, port: number) =>
     );
   });
 
-const bind = (socket: NodeDgram.Socket, port: number) =>
+const bind = (socket: NodeDgram.Socket, port: number, address = "::") =>
   Effect.callback<number, SinkError>((resume) => {
     socket.once("error", (error) => resume(Effect.fail(new SinkError({ detail: error.message }))));
-    socket.bind({ port, address: "::" }, () => resume(Effect.succeed(socket.address().port)));
+    socket.bind({ port, address }, () => resume(Effect.succeed(socket.address().port)));
   });
 
 export const startSink = Effect.fn("startSink")(
@@ -426,7 +426,8 @@ export const startSink = Effect.fn("startSink")(
       });
     });
 
-    const dnsSocket = NodeDgram.createSocket({ type: "udp6", ipv6Only: false });
+    // REDIRECT sends the netns resolver's queries to 127.0.0.1; a wildcard socket would answer from the dummy address, conntrack would not map that back to the nameserver, and the resolver would drop it.
+    const dnsSocket = NodeDgram.createSocket({ type: "udp4" });
     dnsSocket.on("message", (message, remote) => {
       const question = parseDnsQuestion(message);
       if (question === undefined) {
@@ -452,10 +453,12 @@ export const startSink = Effect.fn("startSink")(
         tcpServer.close(() => resume(Effect.void));
       }),
     );
-    const dnsPort = yield* Effect.acquireRelease(bind(dnsSocket, options.dnsPort), () =>
-      Effect.callback<void>((resume) => {
-        dnsSocket.close(() => resume(Effect.void));
-      }),
+    const dnsPort = yield* Effect.acquireRelease(
+      bind(dnsSocket, options.dnsPort, "127.0.0.1"),
+      () =>
+        Effect.callback<void>((resume) => {
+          dnsSocket.close(() => resume(Effect.void));
+        }),
     );
     const udpPort = yield* Effect.acquireRelease(bind(udpSocket, options.udpPort), () =>
       Effect.callback<void>((resume) => {
