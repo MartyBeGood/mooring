@@ -162,7 +162,7 @@ const layerWakeups = Layer.effect(
   ),
 );
 
-export function currentClientMetadata() {
+function currentClientMetadata() {
   return clientPresentationMetadata({
     appVersion: APP_VERSION,
     identity: {

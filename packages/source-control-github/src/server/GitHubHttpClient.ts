@@ -89,6 +89,9 @@ export const layer = Layer.effect(
         (request: Effect.Effect<HttpClientRequest.HttpClientRequest>) =>
           Effect.flatMap(Fiber.join(configuredClient), (client) =>
             Effect.flatMap(request, client.execute),
+          ).pipe(
+            // The tracing wrapper of `HttpClient.make` reads this before the handler above runs, so it must wrap the whole execution.
+            Effect.provideService(HttpClient.TracerPropagationEnabled, false),
           ),
         Effect.succeed,
       ),
