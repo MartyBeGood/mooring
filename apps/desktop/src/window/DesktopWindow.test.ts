@@ -75,6 +75,7 @@ function makeFakeBrowserWindow() {
       availableSpellCheckerLanguages: ["en-GB", "en-US"],
       getSpellCheckerLanguages: vi.fn(() => ["en-US"]),
       setSpellCheckerLanguages: vi.fn(),
+      setSpellCheckerDictionaryDownloadURL: vi.fn(),
       webRequest: {
         onBeforeSendHeaders: vi.fn(),
         onHeadersReceived: vi.fn(),
@@ -162,6 +163,7 @@ function makeFakeBrowserWindow() {
     setWindowButtonPosition: window.setWindowButtonPosition,
     setBackgroundThrottling: webContents.setBackgroundThrottling,
     setAutoHideCursor: window.setAutoHideCursor,
+    setSpellCheckerDictionaryDownloadURL: webContents.session.setSpellCheckerDictionaryDownloadURL,
     setFullScreen: window.setFullScreen,
     setOpacity: window.setOpacity,
     webContentsListeners,
@@ -987,6 +989,30 @@ describe("DesktopWindow", () => {
         ]);
       }).pipe(Effect.provide(layer));
     }),
+  );
+
+  it.effect.each([
+    { platform: "linux" as const, expectedCalls: [["http://127.0.0.1:9/"]] },
+    { platform: "darwin" as const, expectedCalls: [] },
+  ])(
+    "points spellchecker dictionary downloads at a dead loopback port on $platform",
+    ({ platform, expectedCalls }) =>
+      Effect.gen(function* () {
+        const fakeWindow = makeFakeBrowserWindow();
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount: yield* Ref.make(0),
+          mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+          platform,
+        });
+
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.createMain;
+        }).pipe(Effect.provide(layer));
+
+        assert.deepEqual(fakeWindow.setSpellCheckerDictionaryDownloadURL.mock.calls, expectedCalls);
+      }),
   );
 
   it.effect.each([

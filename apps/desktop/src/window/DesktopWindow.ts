@@ -806,6 +806,8 @@ export const make = Effect.gen(function* () {
     // macOS's native checker follows the system languages; elsewhere Chromium keeps en-US.
     if (environment.platform !== "darwin") {
       const session = window.webContents.session;
+      // Mooring ships on macOS only, so Chromium must not fetch dictionaries from Google elsewhere.
+      session.setSpellCheckerDictionaryDownloadURL("http://127.0.0.1:9/");
       const spellCheckerLanguages = resolveSpellCheckerLanguages(
         session.getSpellCheckerLanguages(),
         yield* electronApp.preferredSystemLanguages,
