@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as PlatformError from "effect/PlatformError";
 
 import type * as Electron from "electron";
 
@@ -21,9 +20,9 @@ const defaultEnvironmentInput = {
   platform: "darwin",
   processArch: "arm64",
   appVersion: "1.2.3",
-  appPath: "/Applications/T3 Code.app/Contents/Resources/app.asar",
+  appPath: "/Applications/Mooring.app/Contents/Resources/app.asar",
   isPackaged: true,
-  resourcesPath: "/Applications/T3 Code.app/Contents/Resources",
+  resourcesPath: "/Applications/Mooring.app/Contents/Resources",
 } satisfies DesktopEnvironment.MakeDesktopEnvironmentInput;
 
 type TestEnvironmentInput = Partial<DesktopEnvironment.MakeDesktopEnvironmentInput> & {
@@ -39,7 +38,7 @@ interface ElectronAppCalls {
 const layerElectronApp = (calls: ElectronAppCalls) =>
   Layer.succeed(ElectronApp.ElectronApp, {
     metadata: Effect.die("unexpected metadata read"),
-    name: Effect.succeed("T3 Code"),
+    name: Effect.succeed("Mooring"),
     systemLocale: Effect.succeed("en-US"),
     preferredSystemLanguages: Effect.succeed(["en-US"]),
     whenReady: Effect.void,
@@ -110,7 +109,6 @@ const withIdentity = <A, E, R>(
     readonly calls?: ElectronAppCalls;
     readonly environment?: TestEnvironmentInput;
     readonly legacyPathExists?: boolean;
-    readonly legacyPathProbeError?: PlatformError.PlatformError;
     readonly packageJson?: string;
     readonly pngIconPath?: Option.Option<string>;
   } = {},
@@ -128,11 +126,9 @@ const withIdentity = <A, E, R>(
         Layer.provideMerge(
           FileSystem.layerNoop({
             exists: (path) =>
-              input.legacyPathProbeError
-                ? Effect.fail(input.legacyPathProbeError)
-                : Effect.succeed(
-                    input.legacyPathExists === true && /T3 Code \((Alpha|Dev)\)/.test(path),
-                  ),
+              Effect.succeed(
+                input.legacyPathExists === true && /T3 Code \((Alpha|Dev)\)|t3code/.test(path),
+              ),
             readFileString: () =>
               Effect.succeed(input.packageJson ?? '{"t3codeCommitHash":"abcdef1234567890"}'),
           }),
@@ -146,21 +142,50 @@ const withIdentity = <A, E, R>(
 };
 
 describe("DesktopAppIdentity", () => {
-  it.effect("isolates the V2 profile even when the legacy V1 profile exists", () =>
+  it.effect("uses the Mooring profile even when upstream T3 Code profiles exist", () =>
     withIdentity(
       Effect.gen(function* () {
         const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
         const userDataPath = yield* identity.resolveUserDataPath;
 
-        assert.equal(userDataPath, "/Users/alice/Library/Application Support/t3code-v2");
+        assert.equal(userDataPath, "/Users/alice/Library/Application Support/mooring");
       }),
       { legacyPathExists: true },
     ),
   );
 
-  it.effect.each([{ stage: "Beta", environment: {} }])(
-    "uses a valid native User-Agent product name for $stage",
-    ({ stage, environment }) => {
+  it.effect("uses the Mooring dev profile even when the T3 Code dev profile exists", () =>
+    withIdentity(
+      Effect.gen(function* () {
+        const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
+        const userDataPath = yield* identity.resolveUserDataPath;
+
+        assert.equal(userDataPath, "/Users/alice/Library/Application Support/mooring-dev");
+      }),
+      {
+        legacyPathExists: true,
+        environment: { env: { VITE_DEV_SERVER_URL: "http://127.0.0.1:5733" } },
+      },
+    ),
+  );
+
+  it.effect.each([
+    { name: "packaged", environment: {}, runtimeName: "Mooring", displayName: "Mooring" },
+    {
+      name: "dev",
+      environment: { env: { VITE_DEV_SERVER_URL: "http://127.0.0.1:5733" } },
+      runtimeName: "Mooring Dev",
+      displayName: "Mooring (Dev)",
+    },
+    {
+      name: "nightly",
+      environment: { appVersion: "0.1.15-nightly.20261214.1" },
+      runtimeName: "Mooring Nightly",
+      displayName: "Mooring (Nightly)",
+    },
+  ])(
+    "names the $name app with a valid native User-Agent product name",
+    ({ environment, runtimeName, displayName }) => {
       const calls: ElectronAppCalls = {
         setAboutPanelOptions: [],
         setDockIcon: [],
@@ -172,11 +197,9 @@ describe("DesktopAppIdentity", () => {
           const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
           yield* identity.configure;
 
-          const runtimeName = calls.setName[0];
-          assert.isDefined(runtimeName);
-          assert.equal(runtimeName, `T3 Code ${stage}`);
+          assert.equal(calls.setName[0], runtimeName);
           assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `T3 Code (${stage})`);
+          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, displayName);
         }),
         { calls, environment },
       );

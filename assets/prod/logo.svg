@@ -1,4 +1,145 @@
-<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M0 10C0 4.47715 4.47715 0 10 0H118C123.523 0 128 4.47715 128 10V118C128 123.523 123.523 128 118 128H10C4.47715 128 0 123.523 0 118V10Z" fill="black"/>
-<path d="M33.4509 93V47.56H15.5309V37H64.3309V47.56H46.4109V93H33.4509ZM86.7253 93.96C82.832 93.96 78.9653 93.4533 75.1253 92.44C71.2853 91.3733 68.032 89.88 65.3653 87.96L70.4053 78.04C72.5386 79.5867 75.0186 80.8133 77.8453 81.72C80.672 82.6267 83.5253 83.08 86.4053 83.08C89.6586 83.08 92.2186 82.44 94.0853 81.16C95.952 79.88 96.8853 78.12 96.8853 75.88C96.8853 73.7467 96.0586 72.0667 94.4053 70.84C92.752 69.6133 90.0853 69 86.4053 69H80.4853V60.44L96.0853 42.76L97.5253 47.4H68.1653V37H107.365V45.4L91.8453 63.08L85.2853 59.32H89.0453C95.9253 59.32 101.125 60.8667 104.645 63.96C108.165 67.0533 109.925 71.0267 109.925 75.88C109.925 79.0267 109.099 81.9867 107.445 84.76C105.792 87.48 103.259 89.6933 99.8453 91.4C96.432 93.1067 92.0586 93.96 86.7253 93.96Z" fill="white"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    
+    <clipPath id="icon-clip">
+      <rect width="1024" height="1024" rx="224" />
+    </clipPath>
+
+    
+    <linearGradient id="bg-grad" x1="15%" y1="85%" x2="85%" y2="15%">
+      <stop offset="0%" stop-color="#0594B8" />
+      <stop offset="55%" stop-color="#0A669C" />
+      <stop offset="100%" stop-color="#0B3D7A" />
+    </linearGradient>
+
+    
+    <path id="cleat-shape" d="M 512 304
+             C 562 304, 594 328, 668 328
+             C 738 328, 795 318, 836 318
+             C 864 318, 876 334, 876 358
+             C 876 392, 854 410, 812 418
+             C 754 429, 684 434, 662 454
+             C 644 470, 642 496, 642 544
+             C 642 584, 646 612, 666 630
+             C 680 640, 694 640, 706 640
+             C 738 640, 758 662, 758 694
+             C 758 714, 744 726, 718 726
+             L 306 726
+             C 280 726, 266 714, 266 694
+             C 266 662, 286 640, 318 640
+             C 330 640, 344 640, 358 630
+             C 378 612, 382 584, 382 544
+             C 382 496, 380 470, 362 454
+             C 340 434, 270 429, 212 418
+             C 170 410, 148 392, 148 358
+             C 148 334, 160 318, 188 318
+             C 229 318, 286 328, 356 328
+             C 430 328, 462 304, 512 304 Z" />
+
+    <clipPath id="cleat-clip">
+      <use href="#cleat-shape" />
+    </clipPath>
+
+    <linearGradient id="metal-cleat" gradientUnits="userSpaceOnUse" x1="0" y1="304" x2="0" y2="726">
+      <stop offset="0%" stop-color="#E4E9EE" />
+      <stop offset="27%" stop-color="#9AA5B1" />
+      <stop offset="37%" stop-color="#B9C2CB" />
+      <stop offset="61%" stop-color="#7E8A97" />
+      <stop offset="81%" stop-color="#D3DAE1" />
+      <stop offset="100%" stop-color="#6F7B88" />
+    </linearGradient>
+
+    <linearGradient id="metal-cleat-sheen" gradientUnits="userSpaceOnUse" x1="148" y1="0" x2="876" y2="0">
+      <stop offset="0%" stop-color="#000000" stop-opacity="0.2" />
+      <stop offset="22%" stop-color="#000000" stop-opacity="0" />
+      <stop offset="45%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="53%" stop-color="#FFFFFF" stop-opacity="0" />
+      <stop offset="72%" stop-color="#000000" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25" />
+    </linearGradient>
+
+    
+    <filter id="rope-shadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <feDropShadow dx="0" dy="10" stdDeviation="8" flood-color="#084B78" flood-opacity="0.22" />
+    </filter>
+
+    <linearGradient id="metal-front" gradientUnits="userSpaceOnUse" x1="343" y1="0" x2="681" y2="0">
+      <stop offset="0%" stop-color="#8D99A6" />
+      <stop offset="18%" stop-color="#E2E8EE" />
+      <stop offset="40%" stop-color="#7E8A97" />
+      <stop offset="62%" stop-color="#D0D8E0" />
+      <stop offset="85%" stop-color="#6F7B88" />
+      <stop offset="100%" stop-color="#A9B4BF" />
+    </linearGradient>
+
+    <linearGradient id="metal-back" gradientUnits="userSpaceOnUse" x1="343" y1="0" x2="681" y2="0">
+      <stop offset="0%" stop-color="#6E7985" />
+      <stop offset="20%" stop-color="#AEB8C2" />
+      <stop offset="50%" stop-color="#5F6A76" />
+      <stop offset="80%" stop-color="#A3ADB8" />
+      <stop offset="100%" stop-color="#66717D" />
+    </linearGradient>
+
+    <pattern id="rope-twist" patternUnits="userSpaceOnUse" width="16" height="16" patternTransform="rotate(35)">
+      <rect width="16" height="16" fill="#F6F1E7" />
+      <rect width="5" height="16" fill="#D8CCB6" />
+    </pattern>
+  </defs>
+
+  <g clip-path="url(#icon-clip)">
+    
+    <rect width="1024" height="1024" fill="url(#bg-grad)" />
+
+    
+    <path d="M -20 830 Q 250 755, 530 835 T 1050 845 L 1050 1040 L -20 1040 Z" fill="#17B8D4" opacity="0.28" />
+    <path d="M -20 885 Q 300 825, 620 895 T 1050 890 L 1050 1040 L -20 1040 Z" fill="#0B5085" opacity="0.25" />
+
+    
+    <g fill="none" stroke-linecap="round">
+      <path d="M 366 544 C 366 506, 658 520, 658 558" stroke="url(#metal-back)" stroke-width="46" />
+      <path d="M 366 544 C 366 506, 658 520, 658 558" stroke="#000000" stroke-opacity="0.18" stroke-width="46" />
+      <path d="M 366 544 C 366 506, 658 520, 658 558" stroke="url(#metal-back)" stroke-width="38" />
+      <path d="M 366 544 C 366 506, 658 520, 658 558" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="28" />
+      <path d="M 366 544 C 366 506, 658 520, 658 558" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="18" />
+      <path d="M 366 536 C 366 498, 658 512, 658 550" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="8" />
+    </g>
+
+    
+    <g>
+      <use href="#cleat-shape" fill="url(#metal-cleat)" />
+      <use href="#cleat-shape" fill="url(#metal-cleat-sheen)" />
+      <use href="#cleat-shape" fill="none" stroke="#000000" stroke-opacity="0.04" stroke-width="32" clip-path="url(#cleat-clip)" />
+      <use href="#cleat-shape" fill="none" stroke="#000000" stroke-opacity="0.04" stroke-width="20" clip-path="url(#cleat-clip)" />
+      <use href="#cleat-shape" fill="none" stroke="#000000" stroke-opacity="0.04" stroke-width="10" clip-path="url(#cleat-clip)" />
+    </g>
+
+    
+    <g filter="url(#rope-shadow)">
+
+      <g fill="none" stroke-linecap="round">
+        <path d="M 556 580 C 668 626, 825 660, 1050 666" stroke="url(#rope-twist)" stroke-width="32" />
+        <path d="M 556 580 C 668 626, 825 660, 1050 666" stroke="#5A4A32" stroke-opacity="0.16" stroke-width="32" />
+        <path d="M 556 580 C 668 626, 825 660, 1050 666" stroke="url(#rope-twist)" stroke-width="22" />
+        <path d="M 556 575 C 668 621, 825 655, 1050 661" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="8" />
+      </g>
+
+
+      <g fill="none" stroke-linecap="round">
+        <path d="M 366 544 C 366 582, 658 596, 658 558" stroke="url(#metal-front)" stroke-width="46" />
+        <path d="M 366 544 C 366 582, 658 596, 658 558" stroke="#000000" stroke-opacity="0.14" stroke-width="46" />
+        <path d="M 366 544 C 366 582, 658 596, 658 558" stroke="url(#metal-front)" stroke-width="38" />
+        <path d="M 366 544 C 366 582, 658 596, 658 558" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="28" />
+        <path d="M 366 544 C 366 582, 658 596, 658 558" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="18" />
+        <path d="M 366 536 C 366 574, 658 588, 658 550" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="9" />
+      </g>
+
+
+      <g fill="none" stroke-linecap="round">
+        <path d="M 580 550 Q 566 580, 574 612" stroke="url(#rope-twist)" stroke-width="32" />
+        <path d="M 580 550 Q 566 580, 574 612" stroke="#5A4A32" stroke-opacity="0.16" stroke-width="32" />
+        <path d="M 580 550 Q 566 580, 574 612" stroke="url(#rope-twist)" stroke-width="22" />
+        <path d="M 575 552 Q 561 580, 569 610" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="8" />
+      </g>
+    </g>
+  </g>
 </svg>

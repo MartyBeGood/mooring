@@ -39,49 +39,22 @@ export const ARTIFACT_EXCEPTIONS: ReadonlyArray<{
   {
     text: "https://t3.codes/schema/t3.json",
     reason:
-      "t3.json $schema URL written into user repos; not fetched by Mooring (Phase 8 rebrands it)",
+      "t3.json $schema URL written into user repos; not fetched by Mooring; kept so the file stays compatible with upstream's format",
   },
   {
     text: "See https://t3.codes for documentation",
     reason:
-      "t3.json description written into user repos; not fetched by Mooring (Phase 8 rebrands it)",
-  },
-  {
-    text: "https://t3.codes/privacy-policy",
-    reason: "Settings > Legal link the user clicks (Phase 8 rebrands it)",
-  },
-  {
-    text: "https://t3.codes/download",
-    reason: "boot error page link the user clicks (Phase 8 rebrands it)",
-  },
-  {
-    text: "https://t3.codes/install.sh",
-    reason: "install hint printed by the CLI (Phase 8 rebrands it)",
-  },
-  {
-    text: "https://t3.codes/install.ps1",
-    reason: "install hint printed by the CLI (Phase 8 rebrands it)",
-  },
-  {
-    text: "noreply@t3.codes",
-    reason: "git author email of stack-rebase commits; no network (Phase 8 rebrands it)",
-  },
-  {
-    text: "[T3 Code](https://t3.codes)",
-    reason: "README text in managed project folders (Phase 8 rebrands it)",
+      "t3.json description written into user repos; not fetched by Mooring; kept so the file stays compatible with upstream's format",
   },
   {
     text: "snap-shot@t3.codes",
     reason:
-      "GNOME Shell extension UUID, Linux only, an identifier not a host (Phase 8 rebrands it)",
+      "GNOME Shell extension UUID, Linux only, an identifier not a host; Linux desktop identity is out of scope for Mooring",
   },
   {
     text: '<url type="homepage">https://t3.codes</url>',
-    reason: "Linux AppStream metadata packed into the asar, inert on macOS (Phase 8 rebrands it)",
-  },
-  {
-    text: '"homepage": "https://t3.codes"',
-    reason: "staged package.json homepage, electron-builder metadata, inert (Phase 8 rebrands it)",
+    reason:
+      "Linux AppStream metadata packed into the asar, inert on macOS; Linux desktop identity is out of scope for Mooring",
   },
   {
     text: '"plain.com","posthog.com"',

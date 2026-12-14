@@ -1,17 +1,60 @@
 {
   "fill": {
-    "solid": "display-p3:0.00000,0.00000,0.00000,1.00000"
+    "linear-gradient": ["extended-gray:0.72085,1.00000", "srgb:0.91534,0.79823,0.67841,1.00000"]
   },
   "groups": [
     {
       "layers": [
         {
-          "image-name": "text.svg",
-          "name": "Text",
-          "position": {
-            "scale": 8.5,
-            "translation-in-points": [0, 0]
-          }
+          "image-name": "08-knot.svg",
+          "name": "08-knot"
+        },
+        {
+          "blend-mode-specializations": [
+            {
+              "appearance": "dark",
+              "value": "normal"
+            }
+          ],
+          "fill": {
+            "solid": "display-p3:0.78809,0.78809,0.78809,1.00000"
+          },
+          "glass": true,
+          "image-name": "07-loop-front.svg",
+          "name": "07-loop-front"
+        },
+        {
+          "image-name": "06-rope.svg",
+          "name": "06-rope"
+        },
+        {
+          "fill": {
+            "linear-gradient": [
+              "display-p3:0.37028,0.33074,0.27146,1.00000",
+              "display-p3:0.24318,0.19011,0.11146,1.00000"
+            ]
+          },
+          "glass": true,
+          "image-name": "05-cleat.svg",
+          "name": "05-cleat"
+        },
+        {
+          "fill": {
+            "solid": "display-p3:0.65088,0.65088,0.65088,1.00000"
+          },
+          "glass": true,
+          "image-name": "04-loop-back.svg",
+          "name": "04-loop-back"
+        },
+        {
+          "blend-mode": "normal",
+          "fill": "none",
+          "image-name": "03-wave-dark.svg",
+          "name": "03-wave-dark"
+        },
+        {
+          "image-name": "02-wave-light.svg",
+          "name": "02-wave-light"
         }
       ],
       "shadow": {
@@ -20,12 +63,11 @@
       },
       "translucency": {
         "enabled": true,
-        "value": 0.5
+        "value": 0.3
       }
     }
   ],
   "supported-platforms": {
-    "circles": ["watchOS"],
-    "squares": "shared"
+    "squares": ["macOS"]
   }
 }

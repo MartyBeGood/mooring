@@ -22,7 +22,7 @@ describe("presentConnectionDiagnosis", () => {
       }),
     };
     const diagnosis = presentConnectionDiagnosis({ hostLabel: "Mac mini", state });
-    expect(diagnosis?.headline).toBe("T3 Code on Mac mini did not accept this device");
+    expect(diagnosis?.headline).toBe("Mooring on Mac mini did not accept this device");
     expect(diagnosis?.hops.map((hop) => `${hop.hop}:${hop.result}`)).toEqual([
       "device:ok",
       "server:failed",

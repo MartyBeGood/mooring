@@ -1,6 +1,5 @@
-// What an upstream T3 Code v0.1.15 server sends, which SSH remotes still run until Phase 4 of the fork.
+// What an upstream T3 Code v0.1.15 server sends; LAN and manual endpoints can still reach one.
 // Each fixture is copied from that server's code (`git show v0.1.15:apps/server/src/ws.ts` and the files named below), not invented.
-// Phase 4 deletes this file together with the inert members it pins.
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
