@@ -13,9 +13,9 @@ const defaultInput = {
   platform: "darwin",
   processArch: "arm64",
   appVersion: "0.0.22",
-  appPath: "/Applications/T3 Code.app/Contents/Resources/app.asar",
+  appPath: "/Applications/Mooring.app/Contents/Resources/app.asar",
   isPackaged: false,
-  resourcesPath: "/Applications/T3 Code.app/Contents/Resources",
+  resourcesPath: "/Applications/Mooring.app/Contents/Resources",
 } satisfies DesktopEnvironment.MakeDesktopEnvironmentInput;
 
 const layerEnvironment = (
@@ -67,8 +67,27 @@ describe("DesktopEnvironment", () => {
       );
       const production = yield* makeEnvironment();
 
-      assert.equal(development.stateDir, "/Users/alice/.t3/dev");
-      assert.equal(production.stateDir, "/Users/alice/.t3/userdata");
+      assert.equal(development.stateDir, "/Users/alice/.local/state/mooring/dev");
+      assert.equal(production.stateDir, "/Users/alice/.local/state/mooring/userdata");
+    }),
+  );
+
+  it.effect("brands packaged, nightly and dev builds as Mooring", () =>
+    Effect.gen(function* () {
+      const packaged = yield* makeEnvironment({ isPackaged: true });
+      const nightly = yield* makeEnvironment({ appVersion: "0.1.15-nightly.20261214.1" });
+      const development = yield* makeEnvironment(
+        {},
+        { VITE_DEV_SERVER_URL: "http://localhost:5173" },
+      );
+
+      assert.deepEqual(packaged.branding, {
+        baseName: "Mooring",
+        stageLabel: "",
+        displayName: "Mooring",
+      });
+      assert.equal(nightly.displayName, "Mooring (Nightly)");
+      assert.equal(development.displayName, "Mooring (Dev)");
     }),
   );
 });

@@ -174,11 +174,17 @@ export interface ManagedSettings {
     | undefined;
 }
 
+/** Mooring sends no feedback anywhere, so a stored or patched mode never reaches a reader. */
+const withFeedbackOff = (settings: ServerSettings): ServerSettings =>
+  settings.agentFeedback.mode === "off"
+    ? settings
+    : { ...settings, agentFeedback: { ...settings.agentFeedback, mode: "off" } };
+
 export const unmanagedSettings: ManagedSettings = {
   keepStored: undefined,
   withDefaults: (persisted) => persisted,
   defaults: DEFAULT_SERVER_SETTINGS,
-  applyLocks: (settings) => settings,
+  applyLocks: withFeedbackOff,
   vetWrite: (_current, next) => ({ _tag: "Allowed", settings: next }),
   lockedPaths: [],
 };
@@ -420,7 +426,7 @@ export function makeManagedSettings(
   const lockCache = new WeakMap<ServerSettings, ServerSettings>();
 
   const applyLocks = (current: ServerSettings): ServerSettings => {
-    if (locks.length === 0 && maxRuntimeMode === undefined) return current;
+    if (locks.length === 0 && maxRuntimeMode === undefined) return withFeedbackOff(current);
     const cached = lockCache.get(current);
     if (cached !== undefined) return cached;
     const locked =
@@ -440,8 +446,9 @@ export function makeManagedSettings(
     const derived = idleCompactionLocked ? syncIdleCompaction(locked) : locked;
     const result =
       maxRuntimeMode === undefined ? derived : clampDefaultRuntimeModes(derived, maxRuntimeMode);
-    lockCache.set(current, result);
-    return result;
+    const off = withFeedbackOff(result);
+    lockCache.set(current, off);
+    return off;
   };
 
   const vetWrite: ManagedSettings["vetWrite"] = (current, next, patch) => {

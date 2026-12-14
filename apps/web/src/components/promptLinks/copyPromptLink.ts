@@ -27,7 +27,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 
-/** A `t3code://new` link that opens the prompt in the app, or null when the prompt cannot fit in one. */
+/** A `mooring://new` link that opens the prompt in the app, or null when the prompt cannot fit in one. */
 export function promptLinkFor(
   prompt: string,
   context?: {

@@ -1,69 +1,69 @@
 {
-  "eb8939d7f18bd058": "Nie udało się uruchomić T3 Code",
-  "eb7a98801da6a8d7": "Ten katalog domowy T3 jest niedostępny",
-  "d9798df2bfdb7606": "Zarządzana zasada Twojej organizacji zablokowała uruchomienie T3 Code. Przekaż poniższe szczegóły administratorowi IT.",
-  "c92718b6fe31d19d": "Nie udało się uruchomić T3 Code",
+  "70699ca36b061c91": "Nie udało się uruchomić Mooring",
+  "25abf437ec809460": "Ten katalog domowy Mooring jest niedostępny",
+  "f683610fa9c34baf": "Zarządzana zasada Twojej organizacji zablokowała uruchomienie Mooring. Przekaż poniższe szczegóły administratorowi IT.",
+  "dac24a53465b0c43": "Nie udało się uruchomić Mooring",
   "2a1bb6d6e945a5e9": "Skopiuj szczegóły",
   "36376190a4b2e0fa": "Zakończ",
   "8ac85f6f6b935f15": "Serwer nie zwrócił żadnych komunikatów.",
-  "c7854618856ecd2f": [
+  "ee8742979774e642": [
     "Wersja ",
     ["version"],
-    ". T3 Code spróbuje ponownie w tle. Dzienniki: ",
+    ". Mooring spróbuje ponownie w tle. Dzienniki: ",
     ["logDir"]
   ],
   "4f12f349194f1c68": "Backend WSL nadal jest niedostępny",
-  "1f0546c43b56fda7": "Przy tym uruchomieniu T3 Code użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
+  "95d0f1676e39e2e9": "Przy tym uruchomieniu Mooring użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "1d2cdba7f33a334f": "Nie udało się uruchomić backendu WSL",
-  "c3833e8fb4e7d79b": "Przechodzimy na backend Windows, aby T3 Code mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
-  "e4018ccfd6293da3": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
-  "f8a451b31416092a": [
-    "Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ",
+  "2e0ea6bd8e57d1e6": "Przechodzimy na backend Windows, aby Mooring mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
+  "9262d4a14e961b7e": "Another Mooring server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `mooring service uninstall` and optionally reinstall with `mooring service install` from a current Mooring build. If `mooring` is not installed or is outdated, install the current Mooring app first. Pass `--base-dir` with the service's Mooring home to each command. Then reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "711bc2c857ca0130": [
+    "Usługa w tle Mooring korzysta z tego katalogu domowego Mooring (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", wersja ",
     ["version"],
-    "). Zatrzymaj ją poleceniem `t3 service uninstall`, przekazując `--base-dir` z tym katalogiem domowym T3, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "). Zatrzymaj ją poleceniem `mooring service uninstall`, przekazując `--base-dir` z tym katalogiem domowym Mooring, a następnie otwórz Mooring ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "d330689bf4d09b3c": [
-    "Usługa w tle T3 Code korzysta z tego katalogu domowego T3 (PID ",
+  "ce0e76adb9fae686": [
+    "Usługa w tle Mooring korzysta z tego katalogu domowego Mooring (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Zatrzymaj ją poleceniem `t3 service uninstall`, przekazując `--base-dir` z tym katalogiem domowym T3, a następnie otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "). Zatrzymaj ją poleceniem `mooring service uninstall`, przekazując `--base-dir` z tym katalogiem domowym Mooring, a następnie otwórz Mooring ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "57a607f86f2e172e": [
-    "Inny serwer T3 Code (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
+  "78f2c8c9e7e1494c": [
+    "Inny serwer Mooring (na przykład `mooring serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego Mooring (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", wersja ",
     ["version"],
-    "). Jeśli aplikacja T3 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "). Jeśli aplikacja Mooring na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz Mooring ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "ced465c680b76749": [
-    "Inny serwer T3 Code (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
+  "2862e30234dc8883": [
+    "Inny serwer Mooring (na przykład `mooring serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego Mooring (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Jeśli aplikacja T3 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz T3 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
+    "). Jeśli aplikacja Mooring na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz Mooring ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
   "90ccaf218f2b1927": "Skonfiguruj nagrywanie ekranu",
   "bec9cd92b8557fb9": "Skonfiguruj dostępność",
   "b4083a48aa3b4572": "Skonfiguruj pełny dostęp do dysku",
   "399c67c8d01fcfa7": "Zamknij pomocnika uprawnień",
-  "66f4021184b218f3": "↑ Przeciągnij T3 Code na powyższą listę",
-  "0ba0dfc92fae4ea6": "Przeciągnij T3 Code do Ustawień systemowych albo kliknij, aby pokazać go w Finderze",
+  "49e8ffbcb2e00050": "↑ Przeciągnij Mooring na powyższą listę",
+  "8bf299324aad9183": "Przeciągnij Mooring do Ustawień systemowych albo kliknij, aby pokazać go w Finderze",
   "8930286b4c6e67d8": "Tego certyfikatu nie wydał żaden zaufany urząd.",
   "fafa28a9a0c86ad8": "Ten certyfikat nie jest przeznaczony dla tego adresu.",
   "534feb3050ddeb82": "Ten certyfikat wygasł albo jeszcze nie obowiązuje.",
   "b5c3a0e2519a5be0": [["origin"], " chce korzystać z Twojej kamery i mikrofonu"],
   "b1ae3d5ae4066f18": [["origin"], " chce korzystać z Twojego mikrofonu"],
   "fae6dfa023d0a4a4": [["origin"], " chce korzystać z Twojej kamery"],
-  "30a8ef3bc97aaaae": "macOS zablokował T3 Code możliwość korzystania z kamery i mikrofonu",
-  "124158efd50f261b": "macOS zablokował T3 Code możliwość korzystania z mikrofonu",
-  "f000bce73720651f": "macOS zablokował T3 Code możliwość korzystania z kamery",
+  "f0ad6f44894ad061": "macOS zablokował Mooring możliwość korzystania z kamery i mikrofonu",
+  "2f90022876a5ea7d": "macOS zablokował Mooring możliwość korzystania z mikrofonu",
+  "415c6b0058314481": "macOS zablokował Mooring możliwość korzystania z kamery",
   "c345d00924a92be1": "Otwórz",
   "744985ab3a0d1e4e": "Anuluj",
   "7fbe6d61df6b59b8": ["Otworzyć ten link ", ["protocol"], "?"],
@@ -76,13 +76,13 @@
   "b6885e2f5a4dda1a": ["Odcisk: ", ["fingerprint"]],
   "adb80c5e0028772a": "Zaufaj, tylko jeśli wiesz, że ten certyfikat należy do tej witryny. Wyczyszczenie plików cookie tego profilu przeglądarki spowoduje utratę zaufania.",
   "08b5d738539b7463": ["Nie udało się oznaczyć certyfikatu dla ", ["host"], " jako zaufanego"],
-  "ee00a5e4bf95c9bf": "T3 Code nie mógł zapisać tej zgody, więc strona pozostaje zablokowana. Sprawdź, czy dysk nie jest pełny i czy folder danych umożliwia zapis, a następnie spróbuj ponownie.",
+  "ef2e371b53ff8d89": "Mooring nie mógł zapisać tej zgody, więc strona pozostaje zablokowana. Sprawdź, czy dysk nie jest pełny i czy folder danych umożliwia zapis, a następnie spróbuj ponownie.",
   "68efd8afc5acda41": "Zezwól",
   "b99b41c2bbd45a69": "Zablokuj",
   "50f30c68d9047924": [["origin"], " chce poznać Twoją lokalizację"],
   "d2531b5fc19c58b3": [["origin"], " chce zobaczyć tekst i obrazy skopiowane do schowka"],
   "e65bbe9fcd576a10": "OK",
-  "3e5d36d1fd7f2bf4": "Zezwól T3 Code w Ustawieniach systemowych › Prywatność i ochrona, a następnie uruchom T3 Code ponownie.",
+  "d50bb53818e353aa": "Zezwól Mooring w Ustawieniach systemowych › Prywatność i ochrona, a następnie uruchom Mooring ponownie.",
   "2605288cfd106cc8": ["Podgląd · ", ["title"]],
   "5fc83e63e028cfed": "Podgląd w przeglądarce",
   "9a977b37cce7d9ea": "Klucz dostępu bez nazwy",

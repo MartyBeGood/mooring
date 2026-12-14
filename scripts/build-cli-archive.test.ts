@@ -15,6 +15,7 @@ import {
   awaitCliNotarization,
   cliArchiveFileName,
   signMacArchiveContents,
+  stageWebClient,
 } from "./build-cli-archive.ts";
 
 const signedEnv = {
@@ -221,6 +222,25 @@ it.layer(NodeServices.layer)("build-cli-archive notarization", (it) => {
       ).pipe(Effect.flip);
       assert.equal(error._tag, "CliArchiveNotarizationRejectedError");
       assert.isTrue(notarySubcommands(stub.calls)[0]?.includes("--wait"));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("stages the client with the production web icons", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const source = path.join(root, "client");
+      yield* fs.makeDirectory(source);
+      yield* fs.writeFileString(path.join(source, "favicon.ico"), "development icon");
+      const target = path.join(root, "stage");
+      yield* stageWebClient(source, target);
+      const repoRoot = yield* path.fromFileUrl(new URL("..", import.meta.url));
+      const staged = yield* fs.readFile(path.join(target, "favicon.ico"));
+      const production = yield* fs.readFile(
+        path.join(repoRoot, "assets/prod/t3-black-web-favicon.ico"),
+      );
+      assert.deepEqual(staged, production);
     }).pipe(Effect.scoped),
   );
 
