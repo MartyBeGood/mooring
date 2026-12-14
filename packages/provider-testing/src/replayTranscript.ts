@@ -113,12 +113,18 @@ function metadataFromHeader(
   return metadata;
 }
 
+/** Upstream's recordings name upstream as the client; Mooring's adapters send their own name. */
+const withOwnClientNames = (input: string) =>
+  input
+    .replace(/"name":"T3 Code","title":"T3 Code"/g, '"name":"Mooring","title":"Mooring"')
+    .replace(/"name":"t3_code","title":"[^"]*"/g, '"name":"mooring","title":"Mooring"');
+
 export function decodeProviderReplayNdjson(
   input: string,
   fallbackMetadata?: ProviderReplayTranscriptMetadata,
 ): Effect.Effect<ProviderReplayTranscript, ProviderReplayNdjsonParseError> {
   return Effect.gen(function* () {
-    const lines = input
+    const lines = withOwnClientNames(input)
       .split(/\r?\n/u)
       .map((line, index) => ({ line: line.trim(), lineNumber: index + 1 }))
       .filter(({ line }) => line.length > 0);

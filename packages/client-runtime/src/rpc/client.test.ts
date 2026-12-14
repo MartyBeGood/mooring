@@ -44,7 +44,7 @@ const HANDOFF_INPUT: ChatGptHandoffInput = {
   instanceId: ProviderInstanceId.make("codex"),
   environmentId: TARGET.environmentId,
   attemptId: "attempt-1",
-  returnUrl: "t3code://handoff",
+  returnUrl: "mooring://handoff",
   profile: null,
 };
 const handoffAuth = (phase: "starting" | "waiting"): ChatGptHandoffState => ({

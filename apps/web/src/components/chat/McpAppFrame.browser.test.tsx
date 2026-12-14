@@ -190,7 +190,7 @@ describe("McpAppFrame", () => {
   });
 
   it("opens a same-environment thread link in T3 instead of a browser tab", async () => {
-    const target = "t3code://threads/environment/other-thread";
+    const target = "mooring://threads/environment/other-thread";
     setup(
       injectMcpAppDocumentBootstrap(
         `<script>

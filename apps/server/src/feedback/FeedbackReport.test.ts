@@ -21,7 +21,7 @@ describe("resolveFeedbackSubject", () => {
   it.effect("keeps every listed t3 command as the subject", () =>
     Effect.gen(function* () {
       const paths = listedPaths(yield* makeCli(), "");
-      expect(paths).toContain("t3 thread send");
+      expect(paths).toContain("mooring thread send");
       expect(paths.filter((path) => resolveFeedbackSubject(path, []) !== path)).toEqual([]);
     }),
   );
@@ -37,5 +37,11 @@ describe("resolveFeedbackSubject", () => {
     ] as const) {
       expect(resolveFeedbackSubject(name, tools), name).toBe(subject);
     }
+  });
+
+  it("maps a legacy t3 command name to the mooring command", () => {
+    expect(resolveFeedbackSubject("t3 thread send", [])).toBe("mooring thread send");
+    expect(resolveFeedbackSubject("t3", [])).toBe("mooring");
+    expect(resolveFeedbackSubject("t3x", [])).toBe("general");
   });
 });

@@ -9765,14 +9765,10 @@
   ],
   "c54cc9c75db9dc58": "Zatwierdzaj tylko logowanie, które właśnie rozpocząłeś.",
   "e9f4b93c4ec30453": "Kod logowania",
-  "33194f3e1b80f838": [
-    "Uzyskaj go w opcji Użyj T3 Code w innej aplikacji (MCP), w Ustawienia → Udostępnianie i dostęp albo po wykonaniu",
+  "d6a24bbe4bc3729a": [
+    "Uzyskaj go w Ustawienia → Udostępnianie i dostęp albo po wykonaniu",
     " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3 auth pairing create"
-    },
+    { "t": "code", "i": 1, "c": "mooring auth pairing create" },
     " na tym komputerze."
   ],
   "49e3cf16b3ac3e5f": "Dostęp",
@@ -16363,7 +16359,7 @@
   "5247ed94e26abd56": "Przywróć domyślne nazywanie gałęzi",
   "9a835a956650e76e": "Nazywanie gałęzi worktreea",
   "74676ac4a7cd9524": "Prefiks gałęzi",
-  "19d337d9daa26d6c": "Na przykład t3 albo t3/ daje t3/add-search. Zostaw puste, aby nie używać prefiksu.",
+  "b53ba7cf46bb2bc4": "Na przykład mooring albo mooring/ daje mooring/add-search. Zostaw puste, aby nie używać prefiksu.",
   "d6f4fc131b68cf58": "Przywróć domyślny prefiks gałęzi",
   "b61b6fd318d4cd4c": "Bez prefiksu",
   "ea59a37d51ad7dd7": "Instrukcje nazywania gałęzi",
@@ -17142,7 +17138,7 @@
   "e2ac02a6e1c73828": ["Nie udało się wysłać ", ["signal"], "."],
   "ce6972cd8f367f64": ["Nie udało się wysłać ", ["signal"]],
   "ffdd21efa04271ce": "Proces już zakończył działanie",
-  "9dc8e988e685158a": "Ten proces nie jest procesem potomnym T3 Server. Mógł już zakończyć działanie.",
+  "3a43470c653d1f0b": "Ten proces nie jest procesem potomnym serwera Mooring. Mógł już zakończyć działanie.",
   "ed33043f6024489c": "Połącz środowisko, aby zobaczyć diagnostykę.",
   "09dcfad3da6317c4": "Sprawdzanie dostępu do diagnostyki…",
   "3eb589386105b027": "Aktywne procesy",
@@ -18073,8 +18069,8 @@
     " również się zakończy, jeśli odpowiada."
   ],
   "0c2beb684fd0c722": [["label"], " nie odpowiedział"],
-  "17acf807aa38a29a": [
-    "Odwołaj \"T3 Code · …\" w Udostępnianiu i dostępie ",
+  "296937ac8c00886b": [
+    "Odwołaj \"Mooring · …\" w Udostępnianiu i dostępie ",
     ["label"],
     "'s, aby tam też zakończyć sesję."
   ],
@@ -19394,6 +19390,7 @@
   "a6256e93c82bea1a": "Wszystko",
   "44f0287ad13c4ac1": "Nigdy",
   "074d225fd9ccdd66": "Bieżąca wersja aplikacji.",
+  "447879d752851c94": "Unofficial fork of T3 Code, not affiliated with T3 Tools, Inc.",
   "36c7621ada1896ee": "Elementy nawigacji",
   "660d62a2c17be79f": "Motyw",
   "0acdabe0cc54abe7": "Zgodnie z systemem",
@@ -19597,7 +19594,6 @@
   "126a28a1ad4b2d57": "Połącz środowisko, aby wybrać jego model generowania tekstu.",
   "5fe5a45199fa9c07": "Brak dostępnych dostawców generowania tekstu.",
   "99ceba64591c9257": "Wyświetl diagnostykę",
-  "66647e8c8123a51f": "Wyświetl politykę",
   "6d59e1e516e53d17": "Wyświetl licencje",
   "717fd012104018c8": "Zarchiwizowane",
   "d797fbfe831c7e34": "Otwórz wszystkie środowiska",
@@ -21560,8 +21556,6 @@
   "9fd00997254ee3c0": "telefon tablet iPhone iPad iOS Android App Store Google Play QR",
   "85f5f7c3376675f8": "Strona powitalna",
   "52cc0414cbdbfbcf": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import projekty",
-  "c3bdc69d53bbc007": "Polityka prywatności",
-  "0c46d104588a93ed": "telemetria analityka dane użycia śledzenie kwestie prawne rezygnacja",
   "ed563ada609c0b4a": "logi trace'y procesy historia zasobów awarie spany cpu pamięć",
   "6d39b0ef101b8992": "zgłoś błąd problem zespół t3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
   "5201b8c26ff58c79": "skróty klawiszowe skróty komendy powiązania json",

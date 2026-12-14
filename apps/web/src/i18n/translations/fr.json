@@ -8833,14 +8833,10 @@
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
   "e9f4b93c4ec30453": "Code de connexion",
-  "33194f3e1b80f838": [
-    "Obtenez-en un via Utiliser T3 Code dans une autre app (MCP), Paramètres → Partage et accès, ou",
+  "d6a24bbe4bc3729a": [
+    "Obtenez-en un via Paramètres → Partage et accès, ou",
     " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": "t3 auth pairing create"
-    },
+    { "t": "code", "i": 1, "c": "mooring auth pairing create" },
     " sur cette machine."
   ],
   "49e3cf16b3ac3e5f": "Accès",
@@ -15046,7 +15042,7 @@
   "5247ed94e26abd56": "Réinitialiser le nommage des branches à la valeur par défaut",
   "9a835a956650e76e": "Nommage des branches de worktree",
   "74676ac4a7cd9524": "Préfixe de branche",
-  "19d337d9daa26d6c": "Par exemple, t3 ou t3/ donne t3/add-search. Laissez vide pour ne pas utiliser de préfixe.",
+  "b53ba7cf46bb2bc4": "Par exemple, mooring ou mooring/ donne mooring/add-search. Laissez vide pour ne pas utiliser de préfixe.",
   "d6f4fc131b68cf58": "Réinitialiser le préfixe des branches à la valeur par défaut",
   "b61b6fd318d4cd4c": "Aucun préfixe",
   "ea59a37d51ad7dd7": "Instructions de nommage des branches",
@@ -15792,7 +15788,7 @@
   "e2ac02a6e1c73828": ["Échec de l’envoi de ", ["signal"], "."],
   "ce6972cd8f367f64": ["Impossible d’envoyer ", ["signal"]],
   "ffdd21efa04271ce": "Le processus est déjà terminé",
-  "9dc8e988e685158a": "Le processus n’est pas un enfant du serveur T3. Il est peut-être déjà terminé.",
+  "3a43470c653d1f0b": "Le processus n’est pas un enfant du serveur Mooring. Il est peut-être déjà terminé.",
   "ed33043f6024489c": "Connectez un environnement pour voir les diagnostics.",
   "09dcfad3da6317c4": "Vérification de l’accès aux diagnostics…",
   "3eb589386105b027": "Processus actifs",
@@ -16684,8 +16680,8 @@
     " prend fin aussi s’il répond."
   ],
   "0c2beb684fd0c722": [["label"], " n’a pas répondu"],
-  "17acf807aa38a29a": [
-    "Révoquez « T3 Code · … » dans Partage et accès sur ",
+  "296937ac8c00886b": [
+    "Révoquez « Mooring · … » dans Partage et accès sur ",
     ["label"],
     " pour y fermer aussi la session."
   ],
@@ -18001,6 +17997,7 @@
   "a6256e93c82bea1a": "Tout",
   "44f0287ad13c4ac1": "Jamais",
   "074d225fd9ccdd66": "Version actuelle de l’application.",
+  "447879d752851c94": "Unofficial fork of T3 Code, not affiliated with T3 Tools, Inc.",
   "36c7621ada1896ee": "Éléments de navigation",
   "660d62a2c17be79f": "Thème",
   "0acdabe0cc54abe7": "Suivre le système",
@@ -18204,7 +18201,6 @@
   "126a28a1ad4b2d57": "Connectez un environnement pour choisir son modèle de génération de texte.",
   "5fe5a45199fa9c07": "Aucun fournisseur de génération de texte disponible.",
   "99ceba64591c9257": "Voir les diagnostics",
-  "66647e8c8123a51f": "Voir la politique",
   "6d59e1e516e53d17": "Voir les licences",
   "717fd012104018c8": "Archivé",
   "d797fbfe831c7e34": "Ouvrir tous les environnements",
@@ -20120,8 +20116,6 @@
   "9fd00997254ee3c0": "téléphone tablette iPhone iPad iOS Android App Store Google Play QR",
   "85f5f7c3376675f8": "Page d’accueil",
   "52cc0414cbdbfbcf": "prise en main configuration premier lancement démarrer agents importer projets",
-  "c3bdc69d53bbc007": "Politique de confidentialité",
-  "0c46d104588a93ed": "télémétrie analytique données d’utilisation suivi mentions légales refuser",
   "ed563ada609c0b4a": "journaux traces processus historique des ressources échecs spans cpu mémoire",
   "6d39b0ef101b8992": "rapport bug problème t3 équipe envoyer retour agents outils automatique à ma demande",
   "5201b8c26ff58c79": "raccourcis clavier touches commandes associations json",

@@ -50,7 +50,7 @@ const layerCliRuntime = Layer.mergeAll(
 const helpCommand = Command.make("help").pipe(
   Command.withDescription("Show command help."),
   Command.withHandler(() =>
-    Effect.fail(new CliError.ShowHelp({ commandPath: ["t3"], errors: [] })),
+    Effect.fail(new CliError.ShowHelp({ commandPath: ["mooring"], errors: [] })),
   ),
 );
 
@@ -223,7 +223,7 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
     },
     {
       name: "install",
-      description: "Install this version as the `t3` command.",
+      description: "Install this version as the `mooring` command.",
       load: () => import("./cli/install.ts").then((m) => m.installCommand),
     },
     {
@@ -310,7 +310,7 @@ async function buildCli({ args }: { readonly args?: ReadonlyArray<string> } = {}
     }),
   );
 
-  return Command.make("t3", { ...sharedServerCommandFlags }).pipe(
+  return Command.make("mooring", { ...sharedServerCommandFlags }).pipe(
     Command.withDescription(
       "Run T3 Code in this terminal and open it in your browser. To use it from your other devices, run `t3 up`.",
     ),

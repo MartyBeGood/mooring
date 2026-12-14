@@ -1,0 +1,137 @@
+name: Fork release
+
+on:
+  push:
+    tags:
+      - "v*-fork.*"
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - name: Check tag
+        id: check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+-fork\.[0-9]+)$ ]]; then
+            echo "Tag $TAG does not match vX.Y.Z-fork.N" >&2
+            exit 1
+          fi
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify
+    uses: ./.github/workflows/fork-verify.yml
+    with:
+      ref: ${{ github.sha }}
+
+  archives:
+    name: Archive ${{ matrix.arch }}
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: stable
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsecret-1-dev pkg-config patchelf
+
+      - name: Set package versions
+        run: node scripts/update-release-package-versions.ts "${{ needs.version.outputs.version }}"
+
+      - name: Ensure Electron runtime is installed
+        run: vp run --filter @t3tools/desktop ensure:electron
+
+      - name: Build desktop pipeline
+        run: vp run build:desktop
+
+      - name: Build CLI single-executable
+        run: node apps/server/scripts/cli.ts build-exe
+
+      - name: Build resource monitor
+        run: |
+          vp run build:resource-monitor
+          mkdir -p apps/server/dist/resource-monitor
+          cp native/resource-monitor/target/release/t3-resource-monitor apps/server/dist/resource-monitor/
+
+      - name: Build CLI archive
+        run: node scripts/build-cli-archive.ts --platform linux --arch "${{ matrix.arch }}" --version "${{ needs.version.outputs.version }}" --output-dir "$RUNNER_TEMP/cli"
+
+      - name: Check dependencies
+        run: node scripts/fork-check-deps.ts
+
+      - name: Scan archive
+        run: node scripts/fork-scan-artifacts.ts "$RUNNER_TEMP"/cli/*.tar.gz
+
+      - name: Upload archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.arch }}
+          path: ${{ runner.temp }}/cli/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: [version, verify, archives]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          path: release
+          merge-multiple: true
+
+      - name: Create release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sha256sum mooring-*.tar.gz > SHA256SUMS
+          expected="mooring-$VERSION-linux-arm64.tar.gz
+          mooring-$VERSION-linux-x64.tar.gz"
+          actual="$(ls mooring-*.tar.gz)"
+          if [ "$actual" != "$expected" ]; then
+            echo "Unexpected archives:" >&2
+            echo "$actual" >&2
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Mooring $VERSION" --notes "Unofficial fork of T3 Code, not affiliated with T3 Tools, Inc." mooring-*.tar.gz SHA256SUMS

@@ -320,7 +320,7 @@ export const speechHttpApiLayer = HttpApiBuilder.group(
           if (callbackUrl !== null && !isOpenRouterCallback(callbackUrl))
             return yield* failEnvironmentInvalidRequest("invalid_command");
           const { label } = yield* environment.getDescriptor;
-          return yield* openRouter.start({ callbackUrl, label: `T3 Code (${label})` });
+          return yield* openRouter.start({ callbackUrl, label: `Mooring (${label})` });
         }),
       )
       .handle(

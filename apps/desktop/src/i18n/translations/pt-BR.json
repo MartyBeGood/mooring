@@ -38,10 +38,11 @@
   "1f0546c43b56fda7": "O T3 Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
   "1d2cdba7f33a334f": "O backend do WSL não pôde iniciar",
   "c3833e8fb4e7d79b": "Usando o backend do Windows para que o T3 Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
-  "f0c0472d40ded9c8": [
-    "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `",
+  "9262d4a14e961b7e": "Another Mooring server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `mooring service uninstall` and optionally reinstall with `mooring service install` from a current Mooring build. If `mooring` is not installed or is outdated, install the current Mooring app first. Pass `--base-dir` with the service's Mooring home to each command. Then reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "cbf55b437542c6a0": [
+    "Another Mooring server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `mooring service uninstall` and optionally reinstall with `mooring service install` from a current Mooring build. If `mooring` is not installed or is outdated, install the current Mooring app first. Pass `",
     ["flag"],
-    "` em cada comando. Depois, reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    "` to each command. Then reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "da633553704329ef": [
     "O serviço em segundo plano do T3 Code está usando este T3 home (PID ",
@@ -174,9 +175,6 @@
   "d0e24bc088b596e9": "Procurar…",
   "823f1de841139edb": "Use apenas código em que você confia.",
   "bcc8af7701664bbc": "Esta interface e futuras alterações podem acessar seus ambientes conectados e executar comandos com suas permissões.",
-  "913be9aaf7c9ef7c": "Use por sua conta e risco. A responsabilidade da T3 Tools é limitada.",
-  "5b9857a9cd0e7a6f": "Termos de Serviço",
-  "da5fddb339325f89": "Guia de interfaces personalizadas",
   "cb27bf7770f47446": "Confiar e usar",
   "0b5b18ce5695dd0c": "A identidade do servidor da interface mudou",
   "15966797423d9820": "Confiar neste servidor de interface?",
@@ -187,6 +185,5 @@
   "699e785bd8e7ccee": "Copiar endereço de e-mail",
   "7b82ecc522028dbb": "Copiar imagem",
   "a99041bf11de0677": "Configuração do desktop",
-  "4188ef53a7b02ef1": "Imagens",
-  "e4018ccfd6293da3": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+  "4188ef53a7b02ef1": "Imagens"
 }

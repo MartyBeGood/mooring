@@ -38,10 +38,11 @@
   "1f0546c43b56fda7": "이번 실행에서는 T3 Code가 Windows 백엔드를 사용하고, 다음에 앱을 시작할 때 WSL을 다시 시도합니다.",
   "1d2cdba7f33a334f": "WSL 백엔드를 시작할 수 없습니다",
   "c3833e8fb4e7d79b": "T3 Code를 열 수 있도록 Windows 백엔드로 전환합니다. WSL 배포판을 고친 후 설정 > 공유 및 액세스에서 WSL 백엔드를 다시 켜세요.",
-  "f0c0472d40ded9c8": [
-    "백그라운드 서비스 같은 다른 T3 Code 서버가 이 데이터 디렉터리를 사용 중이거나, 이 디렉터리에 이전 백그라운드 서비스가 설정되어 있습니다. 해당 서버를 중지하거나 `t3 update`를 실행해 보세요. 이전 실행기를 업데이트할 수 없으면 `t3 service uninstall`을 실행하고, 필요하면 최신 CLI에서 `t3 service install`로 다시 설치하세요. `t3`이 없거나 오래되었으면 `npx t3@latest`를 사용하고, 각 명령에 `",
+  "9262d4a14e961b7e": "Another Mooring server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `mooring service uninstall` and optionally reinstall with `mooring service install` from a current Mooring build. If `mooring` is not installed or is outdated, install the current Mooring app first. Pass `--base-dir` with the service's Mooring home to each command. Then reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "cbf55b437542c6a0": [
+    "Another Mooring server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `mooring service uninstall` and optionally reinstall with `mooring service install` from a current Mooring build. If `mooring` is not installed or is outdated, install the current Mooring app first. Pass `",
     ["flag"],
-    "`을 전달하세요. 그런 다음 T3 Code를 다시 여세요. 별도의 T3CODE_HOME을 설정하고 실행 중인 서버와 페어링할 수도 있습니다."
+    "` to each command. Then reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
   "da633553704329ef": [
     "T3 Code 백그라운드 서비스가 이 T3 홈을 사용 중입니다(PID ",
@@ -171,9 +172,6 @@
   "d0e24bc088b596e9": "찾아보기…",
   "823f1de841139edb": "신뢰하는 코드만 사용하세요.",
   "bcc8af7701664bbc": "이 프런트엔드와 이후 변경 사항은 연결된 환경에 접근하고 사용자의 권한으로 명령을 실행할 수 있습니다.",
-  "913be9aaf7c9ef7c": "사용에 따른 위험은 사용자가 부담합니다. T3 Tools의 책임은 제한됩니다.",
-  "5b9857a9cd0e7a6f": "서비스 약관",
-  "da5fddb339325f89": "사용자 지정 프런트엔드 가이드",
   "cb27bf7770f47446": "신뢰하고 사용",
   "0b5b18ce5695dd0c": "프런트엔드 서버의 식별 정보가 변경되었습니다",
   "15966797423d9820": "이 프런트엔드 서버를 신뢰하시겠습니까?",
@@ -184,6 +182,5 @@
   "699e785bd8e7ccee": "이메일 주소 복사",
   "7b82ecc522028dbb": "이미지 복사",
   "a99041bf11de0677": "데스크톱 구성",
-  "4188ef53a7b02ef1": "이미지",
-  "e4018ccfd6293da3": "Another T3 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server, or run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server."
+  "4188ef53a7b02ef1": "이미지"
 }
