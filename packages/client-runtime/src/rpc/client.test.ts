@@ -1,6 +1,8 @@
 import {
   EnvironmentId,
-  type ServerSelfUpdateProgressEvent,
+  type ChatGptHandoffInput,
+  type ChatGptHandoffState,
+  ProviderInstanceId,
   type ServerConfig,
   type ServerLifecycleStreamEvent,
   WS_METHODS,
@@ -38,14 +40,26 @@ const TARGET = new PrimaryConnectionTarget({
   wsBaseUrl: "wss://environment.example.test",
 });
 
-const UPDATE_DOWNLOADING: ServerSelfUpdateProgressEvent = {
-  type: "progress",
-  stage: "downloading",
+const HANDOFF_INPUT: ChatGptHandoffInput = {
+  instanceId: ProviderInstanceId.make("codex"),
+  environmentId: TARGET.environmentId,
+  attemptId: "attempt-1",
+  returnUrl: "t3code://handoff",
+  profile: null,
 };
-const UPDATE_INSTALLING: ServerSelfUpdateProgressEvent = {
-  type: "progress",
-  stage: "installing",
-};
+const handoffAuth = (phase: "starting" | "waiting"): ChatGptHandoffState => ({
+  phase: "auth",
+  state: {
+    instanceId: HANDOFF_INPUT.instanceId,
+    phase,
+    flowId: null,
+    authorizationUrl: null,
+    expiresAt: null,
+    message: null,
+  },
+});
+const HANDOFF_STARTING = handoffAuth("starting");
+const HANDOFF_WAITING = handoffAuth("waiting");
 
 const decodeNumber = Schema.decodeUnknownEffect(Schema.Number);
 
@@ -88,20 +102,18 @@ const makeHarness = Effect.fn("TestEnvironmentRpc.makeHarness")(function* () {
 describe("environment RPC", () => {
   it.effect("binds finite streaming commands to one active session", () =>
     Effect.gen(function* () {
-      const firstEvents = yield* Queue.unbounded<ServerSelfUpdateProgressEvent>();
-      const secondEvents = yield* Queue.unbounded<ServerSelfUpdateProgressEvent>();
+      const firstEvents = yield* Queue.unbounded<ChatGptHandoffState>();
+      const secondEvents = yield* Queue.unbounded<ChatGptHandoffState>();
       const firstClient = {
-        [WS_METHODS.serverUpdateServerWithProgress]: () => Stream.fromQueue(firstEvents),
+        [WS_METHODS.chatGptHandoffSubscribe]: () => Stream.fromQueue(firstEvents),
       } as unknown as WsRpcProtocolClient;
       const secondClient = {
-        [WS_METHODS.serverUpdateServerWithProgress]: () => Stream.fromQueue(secondEvents),
+        [WS_METHODS.chatGptHandoffSubscribe]: () => Stream.fromQueue(secondEvents),
       } as unknown as WsRpcProtocolClient;
       const { activeSession, supervisor } = yield* makeHarness();
 
       yield* SubscriptionRef.set(activeSession, Option.some(session(firstClient)));
-      const resultFiber = yield* runStream(WS_METHODS.serverUpdateServerWithProgress, {
-        targetVersion: "1.2.3",
-      }).pipe(
+      const resultFiber = yield* runStream(WS_METHODS.chatGptHandoffSubscribe, HANDOFF_INPUT).pipe(
         Stream.take(2),
         Stream.runCollect,
         Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor),
@@ -109,12 +121,12 @@ describe("environment RPC", () => {
       );
       yield* Effect.yieldNow;
 
-      yield* Queue.offer(firstEvents, UPDATE_DOWNLOADING);
+      yield* Queue.offer(firstEvents, HANDOFF_STARTING);
       yield* SubscriptionRef.set(activeSession, Option.some(session(secondClient)));
-      yield* Queue.offer(secondEvents, UPDATE_INSTALLING);
-      yield* Queue.offer(firstEvents, UPDATE_INSTALLING);
+      yield* Queue.offer(secondEvents, HANDOFF_WAITING);
+      yield* Queue.offer(firstEvents, HANDOFF_WAITING);
 
-      expect(yield* Fiber.join(resultFiber)).toEqual([UPDATE_DOWNLOADING, UPDATE_INSTALLING]);
+      expect(yield* Fiber.join(resultFiber)).toEqual([HANDOFF_STARTING, HANDOFF_WAITING]);
     }),
   );
 

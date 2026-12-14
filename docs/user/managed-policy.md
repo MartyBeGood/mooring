@@ -87,8 +87,7 @@ Key constraints:
           "environment": [{ "name": "CLAUDE_CODE_USE_BEDROCK", "value": "1" }]
         }
       }
-    },
-    "updates": { "mode": "auto", "feedUrl": "https://updates.example.com/t3code/" }
+    }
   }
 }
 ```
@@ -117,14 +116,9 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `antigravity`, `fx`, `kiro`, `pi`, `muse`, `acpRegistry`).
 - `providers.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., Bedrock/gateway env vars, `binaryPath`, `launchArgs`). Locking `codex` (or using `maxRuntimeMode`) disables ChatGPT-managed Codex; locking `opencode` disables external `serverUrl`.
 
-### Updates
-
-- `mode`: `"auto"` or `"off"` (when updates are managed externally).
-- `feedUrl`: Custom update mirror matching GitHub Release layout (`latest*.yml` and installers at root; `t3-*` archives and `SHA256SUMS` under `v<version>/`).
-- `allowNightly: false`: Disables the nightly channel.
-
 ## What a policy does not cover
 
+- **App and server updates**: T3 Code never updates itself, so an `updates` section is still validated but has no effect.
 - **Provider CLIs**: Restrict underlying CLIs with their own managed settings (e.g., Claude Code managed settings).
 - **WSL**: Managed Windows desktop disables its WSL environment; a server started manually inside WSL reads `/etc/t3code/policy.json` in that distro.
 - **Local admins / port forwarding**: Administrators can modify policies or T3 Code binaries, and users can still port-forward loopback sockets with external tools. Use OS/MDM controls for binary integrity and network isolation.
