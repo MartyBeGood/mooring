@@ -48,6 +48,7 @@ import { msg } from "gt-i18n";
 import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import { m } from "../../i18n/messages.ts";
+import { isLoopbackUrl } from "../../window/RemoteRequestHeaders.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
@@ -403,8 +404,10 @@ export const readMedia = DesktopIpc.makeIpcMethod({
     const session = window.value.webContents.session;
     return yield* Effect.tryPromise({
       try: async () => {
-        // Like an <img>, send the session's cookies.
-        const response = await session.fetch(url, { credentials: "include" });
+        // Loopback hosts are Mooring's own servers and may need the session's cookies; public hosts get none.
+        const response = await session.fetch(url, {
+          credentials: isLoopbackUrl(new URL(url)) ? "include" : "omit",
+        });
         const mimeType = response.headers.get("content-type") ?? "";
         if (!response.ok || !response.body) {
           await response.body?.cancel();
