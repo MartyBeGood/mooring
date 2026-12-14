@@ -17,6 +17,7 @@ export interface MainWindowRequestHeaderDetails {
   readonly webContentsId?: number | undefined;
   readonly frame?: { readonly parent: unknown } | null | undefined;
   readonly requestHeaders: Record<string, string>;
+  readonly resourceType?: string | undefined;
 }
 
 function normalizeHostname(hostname: string): string {
@@ -35,6 +36,10 @@ function isLoopbackHostname(hostname: string): boolean {
       onFailure: () => false,
     })
   );
+}
+
+export function isLoopbackUrl(url: URL): boolean {
+  return isLoopbackHostname(normalizeHostname(url.hostname));
 }
 
 function toHttpOrigin(url: URL): string {
@@ -104,6 +109,55 @@ export function stripDesktopOriginHeaders(
   return nextHeaders;
 }
 
+function isRemoteMediaRequest(
+  policy: MainWindowRequestHeaderPolicy,
+  details: { url: string; webContentsId?: number | undefined; resourceType?: string | undefined },
+): boolean {
+  if (details.webContentsId !== policy.mainWebContentsId) return false;
+  if (details.resourceType !== "image" && details.resourceType !== "media") return false;
+  const parsedUrl = URL.parse(details.url);
+  if (parsedUrl === null) return false;
+  return !isLoopbackHostname(normalizeHostname(parsedUrl.hostname));
+}
+
+/** Drops `Cookie` from the main window's remote image and media requests so public hosts cannot track the user. */
+export function stripRemoteMediaCookie(
+  policy: MainWindowRequestHeaderPolicy,
+  details: MainWindowRequestHeaderDetails,
+): Record<string, string> | undefined {
+  if (!isRemoteMediaRequest(policy, details)) return undefined;
+  if (!Object.keys(details.requestHeaders).some((name) => name.toLowerCase() === "cookie")) {
+    return undefined;
+  }
+  const nextHeaders: Record<string, string> = {};
+  for (const [name, value] of Object.entries(details.requestHeaders)) {
+    if (name.toLowerCase() !== "cookie") nextHeaders[name] = value;
+  }
+  return nextHeaders;
+}
+
+/** Drops `Set-Cookie` from remote image and media responses so Chromium stores no third-party cookies. */
+export function dropRemoteMediaSetCookie(
+  policy: MainWindowRequestHeaderPolicy,
+  details: {
+    url: string;
+    webContentsId?: number | undefined;
+    resourceType?: string | undefined;
+    responseHeaders?: Record<string, string[]> | undefined;
+  },
+): Record<string, string[]> | undefined {
+  if (!isRemoteMediaRequest(policy, details)) return undefined;
+  const responseHeaders = details.responseHeaders ?? {};
+  if (!Object.keys(responseHeaders).some((name) => name.toLowerCase() === "set-cookie")) {
+    return undefined;
+  }
+  const nextHeaders: Record<string, string[]> = {};
+  for (const [name, value] of Object.entries(responseHeaders)) {
+    if (name.toLowerCase() !== "set-cookie") nextHeaders[name] = value;
+  }
+  return nextHeaders;
+}
+
 export function installMainWindowRemoteRequestHeaderPolicy(
   session: Pick<Electron.Session, "webRequest">,
   policy: MainWindowRequestHeaderPolicy,
@@ -111,11 +165,24 @@ export function installMainWindowRemoteRequestHeaderPolicy(
   session.webRequest.onBeforeSendHeaders(
     { urls: REMOTE_REQUEST_URL_PATTERNS },
     (details, callback) => {
-      const requestHeaders = stripDesktopOriginHeaders(policy, details);
+      const stripped = stripDesktopOriginHeaders(policy, details);
+      const cookieless = stripRemoteMediaCookie(policy, {
+        ...details,
+        requestHeaders: stripped ?? details.requestHeaders,
+      });
+      const requestHeaders = cookieless ?? stripped;
       callback(requestHeaders === undefined ? {} : { requestHeaders });
+    },
+  );
+  session.webRequest.onHeadersReceived(
+    { urls: REMOTE_REQUEST_URL_PATTERNS, types: ["image", "media"] },
+    (details, callback) => {
+      const responseHeaders = dropRemoteMediaSetCookie(policy, details);
+      callback(responseHeaders === undefined ? {} : { responseHeaders });
     },
   );
   return () => {
     session.webRequest.onBeforeSendHeaders(null);
+    session.webRequest.onHeadersReceived(null);
   };
 }

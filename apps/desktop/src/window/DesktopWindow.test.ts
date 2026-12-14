@@ -77,6 +77,7 @@ function makeFakeBrowserWindow() {
       setSpellCheckerLanguages: vi.fn(),
       webRequest: {
         onBeforeSendHeaders: vi.fn(),
+        onHeadersReceived: vi.fn(),
       },
     },
     copyImageAt: vi.fn(),
