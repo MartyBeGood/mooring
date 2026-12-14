@@ -28,6 +28,47 @@ mise run mac:verify vX.Y.Z-fork.N
 mise run mac:copy vX.Y.Z-fork.N       # quits Mooring and replaces /Applications/Mooring.app
 ```
 
+## Build the Windows app
+
+Untested: Windows is outside the fork's scope (see `FORK.md`), and these steps have not been run on Windows yet. They use upstream's Windows build path in `scripts/build-desktop-artifact.ts`, plus the bundled server archives.
+
+Limits of a Windows build at the time of writing (2026-12-14, `v0.1.15-fork.4`):
+
+- No WSL support: do not pass `--wsl-runtime`. `wslRuntimeArchiveStem` still expects a `t3` archive, so staging a Mooring archive fails.
+- The installer is unsigned, so SmartScreen warns on first run (More info, then Run anyway).
+
+Prerequisites (PowerShell):
+
+1. Git, with long paths enabled when cloning.
+2. The GitHub CLI (`gh`), signed in, to download the release's server archives.
+3. Vite+, which provides the pinned Node and pnpm: `irm https://vite.plus/ps1 | iex`.
+4. Rust from <https://rustup.rs>, then `rustup target add x86_64-pc-windows-msvc` (`aarch64-pc-windows-msvc` on ARM).
+5. Python 3 (node-gyp).
+6. Visual Studio Build Tools with the "Desktop development with C++" workload, a Windows SDK, the MSVC build tools and the Spectre-mitigated libraries for your architecture.
+
+The build checks Rust, Python and MSVC before it starts and names what is missing.
+
+Build:
+
+```powershell
+git clone -c core.longpaths=true https://github.com/MartyBeGood/mooring.git
+cd mooring
+git checkout vX.Y.Z-fork.N
+vp i
+gh release download vX.Y.Z-fork.N -R MartyBeGood/mooring -D ..\mooring-archives
+vp run dist:desktop:artifact --platform win --target nsis --arch x64 --build-version X.Y.Z-fork.N --server-archives ..\mooring-archives
+```
+
+The build checks the archives against `SHA256SUMS` and bundles them, as on the Mac, so SSH remotes install the server from the app. A build without `--server-archives` cannot connect to SSH environments. Use `--arch arm64` on Windows on ARM. Leave out `--signed` (it needs Azure Trusted Signing). The installer is `release/Mooring-X.Y.Z-fork.N-x64.exe`, and the unpacked app is in `release/win-unpacked`.
+
+Verify, then install by running the `.exe`:
+
+```powershell
+vp run fork:verify -- release/win-unpacked/resources
+```
+
+`fork:verify` runs the dependency check and the artifact scan; the egress test runs on Linux only.
+
 ## Signing
 
 Builds are signed ad hoc (`codesign --force --deep -s -`), without a Developer ID or provisioning profile, and are not notarized. Ad hoc signing may drop the entitlements and the passkey capability the provisioning profile grants, so check the microphone, camera and in-app browser passkeys by hand after a build. The bundle version (`CFBundleShortVersionString`, `CFBundleVersion`) is the numeric `X.Y.Z`, the same for every `fork.N` on one base tag.
