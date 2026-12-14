@@ -1,0 +1,13 @@
+import type { SVGProps } from "react";
+
+// The cleat layer of assets/prod/app-icon.icon (Assets/05-cleat.svg), cropped to its bounds.
+export function MooringLogo(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...props} viewBox="148 304 728 422" xmlns="http://www.w3.org/2000/svg">
+      <path
+        d="M512 304C562 304 594 328 668 328C738 328 795 318 836 318C864 318 876 334 876 358C876 392 854 410 812 418C754 429 684 434 662 454C644 470 642 496 642 544C642 584 646 612 666 630C680 640 694 640 706 640C738 640 758 662 758 694C758 714 744 726 718 726L306 726C280 726 266 714 266 694C266 662 286 640 318 640C330 640 344 640 358 630C378 612 382 584 382 544C382 496 380 470 362 454C340 434 270 429 212 418C170 410 148 392 148 358C148 334 160 318 188 318C229 318 286 328 356 328C430 328 462 304 512 304Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
