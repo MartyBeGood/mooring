@@ -1,4 +1,5 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { blockDictionaryDownloadsOnReady } from "../window/SpellCheckerLanguages.ts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -154,6 +155,10 @@ export const make = ElectronApp.of({
   preferredSystemLanguages: Effect.sync(() => Electron.app.getPreferredSystemLanguages()),
   whenReady: Effect.gen(function* () {
     const isPackaged = Electron.app.isPackaged;
+    // Mooring ships on macOS only, so Chromium must not fetch spellchecker dictionaries from Google elsewhere.
+    if ((yield* HostProcess.Platform) !== "darwin") {
+      blockDictionaryDownloadsOnReady(Electron.app, () => Electron.session.defaultSession);
+    }
     yield* Effect.tryPromise({
       try: () => Electron.app.whenReady(),
       catch: (cause) => new ElectronAppWhenReadyError({ isPackaged, cause }),
