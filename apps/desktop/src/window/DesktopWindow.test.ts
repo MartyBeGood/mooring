@@ -15,6 +15,7 @@ import { vi } from "vite-plus/test";
 vi.mock("electron", async (importOriginal) => ({
   ...(await importOriginal<typeof import("electron")>()),
   session: {
+    defaultSession: { setSpellCheckerDictionaryDownloadURL: vi.fn() },
     fromPartition: vi.fn(() => ({
       getUserAgent: vi.fn(() => "Mozilla/5.0 Electron/41.5.0 t3code/1.2.3"),
       setPermissionRequestHandler: vi.fn(),
@@ -987,6 +988,44 @@ describe("DesktopWindow", () => {
         ]);
       }).pipe(Effect.provide(layer));
     }),
+  );
+
+  it.effect.each([
+    { platform: "linux" as const, expectedCalls: [["http://127.0.0.1:9/"]] },
+    { platform: "darwin" as const, expectedCalls: [] },
+  ])(
+    "points spellchecker dictionary downloads at a dead loopback port on $platform",
+    ({ platform, expectedCalls }) =>
+      Effect.gen(function* () {
+        const fakeWindow = makeFakeBrowserWindow();
+        const createCount = yield* Ref.make(0);
+        const layer = layerTest({
+          window: fakeWindow.window,
+          createCount,
+          mainWindow: yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none()),
+          platform,
+        });
+        const setUrl = vi.mocked(
+          Electron.session.defaultSession.setSpellCheckerDictionaryDownloadURL,
+        );
+        setUrl.mockClear();
+        const windowsCreatedAtCall: Array<number> = [];
+        setUrl.mockImplementation(() => {
+          windowsCreatedAtCall.push(Ref.getUnsafe(createCount));
+        });
+
+        yield* Effect.gen(function* () {
+          const desktopWindow = yield* DesktopWindow.DesktopWindow;
+          yield* desktopWindow.createMain;
+        }).pipe(Effect.provide(layer));
+
+        assert.deepEqual(setUrl.mock.calls, expectedCalls);
+        // Chromium starts the download as the window's renderer starts, so the URL must be set first.
+        assert.deepEqual(
+          windowsCreatedAtCall,
+          expectedCalls.map(() => 0),
+        );
+      }),
   );
 
   it.effect.each([

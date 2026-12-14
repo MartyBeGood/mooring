@@ -489,6 +489,10 @@ export const make = Effect.gen(function* () {
       yield* logWindowWarning("saved main window bounds could not be restored; using defaults");
     }
     if (yield* Ref.get(desktopState.quitting)) return Option.none();
+    // Mooring ships on macOS only, so Chromium must not fetch dictionaries from Google elsewhere. The window uses the default session, and Chromium starts the download as the window's renderer starts, so this must precede `create`.
+    if (environment.platform !== "darwin") {
+      Electron.session.defaultSession.setSpellCheckerDictionaryDownloadURL("http://127.0.0.1:9/");
+    }
     const window = yield* electronWindow.create({
       ...initialBounds,
       minWidth: DesktopAppSettings.MIN_MAIN_WINDOW_SIZE.width,
