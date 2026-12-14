@@ -52,6 +52,7 @@ import * as MacPermissions from "../../permissions/MacPermissions.ts";
 import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermission.ts";
 import { m } from "../../i18n/messages.ts";
 import { pickCustomFrontend } from "../../window/DesktopFrontendPicker.ts";
+import { isLoopbackUrl } from "../../window/RemoteRequestHeaders.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
@@ -442,10 +443,10 @@ export const readMedia = DesktopIpc.makeIpcMethod({
     const session = window.value.webContents.session;
     return yield* Effect.tryPromise({
       try: async () => {
-        // Like an <img>, send the session's cookies.
+        // Loopback hosts are Mooring's own servers and may need the session's cookies; public hosts get none.
         const abort = new AbortController();
         const response = await session.fetch(url, {
-          credentials: "include",
+          credentials: isLoopbackUrl(new URL(url)) ? "include" : "omit",
           signal: abort.signal,
         });
         const mimeType = response.headers.get("content-type") ?? "";

@@ -258,7 +258,7 @@ describe("readMedia", () => {
   it.effect("reads http(s) media only for the main window", () =>
     Effect.gen(function* () {
       const mib = new Uint8Array(1024 * 1024);
-      const fetch = vi.fn(async (url: string) => {
+      const fetch = vi.fn(async (url: string, _init: { credentials: string }) => {
         if (url.endsWith("/missing.png")) return new Response("Not Found", { status: 404 });
         if (url.endsWith("/small.png")) return new Response(new Uint8Array([1, 2]));
         let sent = 0;
@@ -288,6 +288,9 @@ describe("readMedia", () => {
         mimeType: "",
         data: Buffer.from([1, 2]),
       });
+      assert.strictEqual(fetch.mock.lastCall?.[1].credentials, "omit");
+      yield* read("http://127.0.0.1:3773/small.png", 1);
+      assert.strictEqual(fetch.mock.lastCall?.[1].credentials, "include");
       assert.deepEqual(yield* read("https://example.com/missing.png", 1), {
         status: 404,
         mimeType: "text/plain;charset=UTF-8",
