@@ -17,9 +17,15 @@ const listedPaths = (command: Command.Command.Any, prefix: string): ReadonlyArra
 };
 
 describe("resolveFeedbackSubject", () => {
-  it("keeps every listed t3 command as the subject", () => {
+  it("keeps every listed mooring command as the subject", () => {
     const paths = listedPaths(makeCli(), "");
-    expect(paths).toContain("t3 thread send");
+    expect(paths).toContain("mooring thread send");
     expect(paths.filter((path) => resolveFeedbackSubject(path, []) !== path)).toEqual([]);
+  });
+
+  it("maps a legacy t3 command name to the mooring command", () => {
+    expect(resolveFeedbackSubject("t3 thread send", [])).toBe("mooring thread send");
+    expect(resolveFeedbackSubject("t3", [])).toBe("mooring");
+    expect(resolveFeedbackSubject("t3x", [])).toBe("general");
   });
 });

@@ -34,7 +34,7 @@ describe("buildStartupRecoveryHtml", () => {
 
   it("adds the managed-policy notice when the policy stopped the backend", () => {
     const page = recoveryPage(true);
-    expect(page).toContain("managed policy stopped T3 Code from starting");
+    expect(page).toContain("managed policy stopped Mooring from starting");
     expect(page).toContain("https://startup-recovery.invalid/copy");
     expect(page).toContain("https://startup-recovery.invalid/quit");
   });

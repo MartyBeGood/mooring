@@ -80,6 +80,13 @@ paths=(
   patches/react-native-worklets@0.14.0.patch
   apps/desktop/src/backend/tailscaleEndpointProvider.ts
   apps/desktop/src/backend/tailscaleEndpointProvider.test.ts
+  # fork: branding
+  scripts/install.sh
+  scripts/install.ps1
+  scripts/install.test.ts
+  scripts/npm-launcher
+  scripts/build-npm-launcher.ts
+  scripts/build-npm-launcher.test.ts
 )
 
 shopt -s nullglob

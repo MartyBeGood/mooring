@@ -1,6 +1,6 @@
 # Updating providers
 
-T3 Code does not update itself or its servers. Install a newer app build to update; SSH environments reinstall their server from the app on the next connect. Providers update from the app.
+Mooring does not update itself or its servers. Install a newer app build to update; SSH environments reinstall their server from the app on the next connect. Providers update from the app.
 
 ## Update providers
 
@@ -8,11 +8,11 @@ Open **Settings → Providers** and click **Update now** on individual providers
 
 ## Continue threads after restarts
 
-**Settings → Maintenance → Continue threads after restarts** is enabled by default. After a restart, crash, or reboot (once T3 Code starts again), supported active threads automatically resume—and threads waiting on subagents or monitors are woken and notified that background work stopped.
+**Settings → Maintenance → Continue threads after restarts** is enabled by default. After a restart, crash, or reboot (once Mooring starts again), supported active threads automatically resume—and threads waiting on subagents or monitors are woken and notified that background work stopped.
 
 - Threads waiting for your approval/answer/secret—or archived, snoozed, or settled—are not auto-resumed.
 - After 3 consecutive crash recoveries of an unfinished turn, the thread waits for your next message.
-- Updating from V1? Read [Threads from older T3 Code versions](./thread-migration.md).
+- Updating from V1? Read [Threads from older Mooring versions](./thread-migration.md).
 
 ## Troubleshooting
 

@@ -12,7 +12,9 @@ export const FEEDBACK_TRACE_TURNS = 5;
 
 const reportFields = {
   kind: AgentFeedbackKind,
-  subject: Schema.String.annotate({ description: "T3 tool name, `t3` command, or `general`." }),
+  subject: Schema.String.annotate({
+    description: "Mooring tool name, `mooring` command, or `general`.",
+  }),
   expected: FeedbackText,
   actual: FeedbackText,
   workaround: FeedbackText.annotate({ description: "What you did instead, or empty." }),
@@ -66,7 +68,7 @@ export const FeedbackAwaitingApproval = Schema.Struct({
 export type FeedbackAwaitingApproval = typeof FeedbackAwaitingApproval.Type;
 
 export const FEEDBACK_OFF_MESSAGE =
-  "Agent feedback is off. Turn it on in T3 Code under Settings > Labs, then try again.";
+  "Agent feedback is off. Turn it on in Mooring under Settings > Labs, then try again.";
 
 export class FeedbackOffError extends Schema.TaggedError<FeedbackOffError>()(
   "FeedbackOffError",
@@ -125,79 +127,79 @@ export class FeedbackStorageError extends Schema.TaggedError<FeedbackStorageErro
 }
 
 /** The MCP client label `t3 feedback` signs in with, so its reports count as `cli`. */
-export const FEEDBACK_CLI_CLIENT_LABEL = "t3 feedback cli";
+export const FEEDBACK_CLI_CLIENT_LABEL = "mooring feedback cli";
 
-/** Listed `t3` command paths a report may name. */
-const T3_CLI_COMMANDS: ReadonlyArray<string> = [
-  "t3",
-  "t3 help",
-  "t3 serve",
-  "t3 app",
-  "t3 pair",
-  "t3 auth",
-  "t3 auth pairing",
-  "t3 auth pairing create",
-  "t3 auth pairing list",
-  "t3 auth pairing revoke",
-  "t3 auth session",
-  "t3 auth session issue",
-  "t3 auth session list",
-  "t3 auth session revoke",
-  "t3 environment",
-  "t3 environment name",
-  "t3 environment link",
-  "t3 environment list",
-  "t3 environment unlink",
-  "t3 browser",
-  "t3 browser setup",
-  "t3 project",
-  "t3 project add",
-  "t3 project remove",
-  "t3 project rename",
-  "t3 thread",
-  "t3 thread list",
-  "t3 thread start",
-  "t3 thread send",
-  "t3 thread show",
-  "t3 feedback",
-  "t3 feedback list",
-  "t3 workflow",
-  "t3 workflow start",
-  "t3 workflow list",
-  "t3 workflow show",
-  "t3 workflow resume",
-  "t3 workflow cancel",
-  "t3 workflow signal",
-  "t3 workflow withdraw",
-  "t3 workflow questions",
-  "t3 workflow hooks",
-  "t3 workflow store",
-  "t3 workflow store list",
-  "t3 workflow store set",
-  "t3 workflow store delete",
-  "t3 up",
-  "t3 status",
-  "t3 service",
-  "t3 service install",
-  "t3 service restart",
-  "t3 service uninstall",
-  "t3 service status",
-  "t3 service protect",
-  "t3 update",
-  "t3 install",
-  "t3 uninstall",
-  "t3 theme",
-  "t3 theme set",
-  "t3 theme clear",
-  "t3 theme show",
-  "t3 trace",
-  "t3 trace summary",
-  "t3 doctor",
-  "t3 policy",
-  "t3 policy show",
-  "t3 policy check",
-  "t3 policy templates",
-  "t3 policy settings",
+/** Listed `mooring` command paths a report may name. */
+const MOORING_CLI_COMMANDS: ReadonlyArray<string> = [
+  "mooring",
+  "mooring help",
+  "mooring serve",
+  "mooring app",
+  "mooring pair",
+  "mooring auth",
+  "mooring auth pairing",
+  "mooring auth pairing create",
+  "mooring auth pairing list",
+  "mooring auth pairing revoke",
+  "mooring auth session",
+  "mooring auth session issue",
+  "mooring auth session list",
+  "mooring auth session revoke",
+  "mooring environment",
+  "mooring environment name",
+  "mooring environment link",
+  "mooring environment list",
+  "mooring environment unlink",
+  "mooring browser",
+  "mooring browser setup",
+  "mooring project",
+  "mooring project add",
+  "mooring project remove",
+  "mooring project rename",
+  "mooring thread",
+  "mooring thread list",
+  "mooring thread start",
+  "mooring thread send",
+  "mooring thread show",
+  "mooring feedback",
+  "mooring feedback list",
+  "mooring workflow",
+  "mooring workflow start",
+  "mooring workflow list",
+  "mooring workflow show",
+  "mooring workflow resume",
+  "mooring workflow cancel",
+  "mooring workflow signal",
+  "mooring workflow withdraw",
+  "mooring workflow questions",
+  "mooring workflow hooks",
+  "mooring workflow store",
+  "mooring workflow store list",
+  "mooring workflow store set",
+  "mooring workflow store delete",
+  "mooring up",
+  "mooring status",
+  "mooring service",
+  "mooring service install",
+  "mooring service restart",
+  "mooring service uninstall",
+  "mooring service status",
+  "mooring service protect",
+  "mooring update",
+  "mooring install",
+  "mooring uninstall",
+  "mooring theme",
+  "mooring theme set",
+  "mooring theme clear",
+  "mooring theme show",
+  "mooring trace",
+  "mooring trace summary",
+  "mooring doctor",
+  "mooring policy",
+  "mooring policy show",
+  "mooring policy check",
+  "mooring policy templates",
+  "mooring policy settings",
 ];
 
 export type FeedbackInput = typeof FeedbackInput.Type;
@@ -219,12 +221,13 @@ export const resolveT3ToolName = (name: string, toolNames: ReadonlyArray<string>
 };
 
 /**
- * The stored subject: a T3 tool, a `t3` command, or `general` for anything else. An agent names
+ * The stored subject: a T3 tool, a `mooring` command, or `general` for anything else. An agent names
  * what it had trouble with, such as a bundled CLI; refusing that loses the report, and storing it
  * would send its free text.
  */
 export const resolveFeedbackSubject = (value: string, toolNames: ReadonlyArray<string>) => {
-  const subject = value.trim();
-  if (T3_CLI_COMMANDS.includes(subject)) return subject;
+  // Agent-facing text still calls the CLI `t3`, so an agent may name `t3 thread send`.
+  const subject = value.trim().replace(/^t3(?= |$)/u, "mooring");
+  if (MOORING_CLI_COMMANDS.includes(subject)) return subject;
   return resolveT3ToolName(subject, toolNames) ?? "general";
 };

@@ -19,6 +19,11 @@ import {
   BuildCommandFailedError,
   readWorkspaceConfig,
   createBuildConfig,
+  macBundleVersion,
+  MacDesktopBuildPrerequisitesMissingError,
+  resolveActoolDeveloperDir,
+  resolveDesktopBuildIconAssets,
+  XCODE_DEVELOPER_DIR,
   DESKTOP_FILE_EXCLUSIONS,
   packWindowsServerAsar,
   renderMacPasskeyEntitlements,
@@ -327,6 +332,85 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
         const config = yield* createBuildConfig("mac", "dmg", version, false, undefined);
         assert.isNull(config.publish);
       }
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
+  it("macBundleVersion keeps the numeric core of a fork version", () => {
+    assert.equal(macBundleVersion("0.1.15-fork.2"), "0.1.15");
+    assert.equal(macBundleVersion("0.1.15"), "0.1.15");
+  });
+
+  it.effect("mac build config carries a numeric bundle version for a fork version", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig("mac", "dmg", "0.1.15-fork.2", false, undefined);
+      const mac = config.mac as { bundleShortVersion: string; bundleVersion: string };
+      assert.equal(mac.bundleShortVersion, "0.1.15");
+      assert.equal(mac.bundleVersion, "0.1.15");
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
+  it.effect("mac build config takes its icon from the staged Icon Composer project", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig("mac", "dmg", "0.1.15-fork.2", false, undefined);
+      assert.equal((config.mac as { icon: string }).icon, "app-icon.icon");
+      assert.equal(
+        resolveDesktopBuildIconAssets("0.1.15-fork.2").macIconProject,
+        "assets/prod/app-icon.icon",
+      );
+    }).pipe(
+      Effect.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromEnv({ env: { GITHUB_REPOSITORY: "pingdotgg/t3code" } }),
+        ),
+      ),
+    ),
+  );
+
+  it("runs actool from Xcode.app when the active developer directory lacks it", () => {
+    assert.deepEqual(resolveActoolDeveloperDir({ actoolFound: true, xcodeInstalled: true }), {
+      developerDir: undefined,
+    });
+    assert.deepEqual(resolveActoolDeveloperDir({ actoolFound: false, xcodeInstalled: true }), {
+      developerDir: XCODE_DEVELOPER_DIR,
+    });
+    assert.isNull(resolveActoolDeveloperDir({ actoolFound: false, xcodeInstalled: false }));
+  });
+
+  it("names Xcode when actool is missing", () => {
+    const error = new MacDesktopBuildPrerequisitesMissingError({
+      missing: ["actool"],
+      rustTargets: ["aarch64-apple-darwin"],
+    });
+    assert.include(error.message, "Xcode");
+    assert.include(error.message, "actool");
+  });
+
+  it.effect("mac build config names the app Mooring and registers only Mooring schemes", () =>
+    Effect.gen(function* () {
+      const config = yield* createBuildConfig("mac", "dmg", "0.1.15-fork.2", false, undefined);
+      assert.equal(config.appId, "io.github.martybegood.mooring");
+      assert.equal(config.productName, "Mooring");
+      assert.equal(config.artifactName, "Mooring-${version}-${arch}.${ext}");
+      const mac = config.mac as {
+        extendInfo: Record<string, unknown>;
+        protocols: ReadonlyArray<{ name: string; schemes: ReadonlyArray<string> }>;
+      };
+      for (const value of Object.values(mac.extendInfo)) {
+        if (typeof value === "string") assert.notInclude(value, "T3 Code");
+      }
+      assert.deepEqual(mac.protocols[0], { name: "Mooring", schemes: ["mooring", "mooring-dev"] });
     }).pipe(
       Effect.provide(
         ConfigProvider.layer(
@@ -819,11 +903,11 @@ it.layer(NodeServices.layer)("build-desktop-artifact", (it) => {
     });
 
     assert.deepStrictEqual(configuration, {
-      appId: "com.t3tools.t3code",
+      appId: "io.github.martybegood.mooring",
       teamId: "ABC1234567",
       provisioningProfilePath: "/tmp/t3code.provisionprofile",
     });
-    assert.include(entitlements, "<string>ABC1234567.com.t3tools.t3code</string>");
+    assert.include(entitlements, "<string>ABC1234567.io.github.martybegood.mooring</string>");
     assert.notInclude(entitlements, "associated-domains");
     assert.include(entitlements, "<key>com.apple.security.cs.allow-jit</key>");
     assert.match(
