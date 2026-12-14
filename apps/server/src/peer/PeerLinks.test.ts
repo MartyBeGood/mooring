@@ -221,6 +221,9 @@ it.effect(
         const refusedThere = yield* link.pipe(Effect.flip);
         expect(refusedThere.reason).toBe("pairing_rejected");
         expect(refusedThere.message).toContain("Linked environments is off on that machine");
+        expect(refusedThere.message).toContain(
+          "in its Mooring home (~/.local/state/mooring by default)",
+        );
         expect(yield* linkedSessions(b)).toEqual([]);
 
         yield* b.settings.updateSettings({ linkedEnvironmentsEnabled: true });

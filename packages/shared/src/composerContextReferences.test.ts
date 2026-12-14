@@ -511,9 +511,9 @@ describe("threadLinkContextReferences", () => {
   it("makes a chip of a copied link, a v2 link, and a labeled link, titled here", () => {
     const pasted = threadLinkContextReferences(
       [
-        "t3code://threads/env-1/t1",
+        "mooring://threads/env-1/t1",
         "<t3-thread://v2/env-1/t2>",
-        "[Written](t3code://threads/env-2/t3)",
+        "[Written](mooring://threads/env-2/t3)",
       ].join(" "),
       [],
       ({ threadId }) => (threadId === "t3" ? undefined : `Title ${threadId}`),

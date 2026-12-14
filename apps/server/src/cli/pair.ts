@@ -37,7 +37,7 @@ import {
 } from "../startupAccess.ts";
 import { authScopesFlag } from "./authScopes.ts";
 import { baseDirFlag, DurationFromString } from "./config.ts";
-import { hostShellWord, resolveHostCliCommand } from "./invocation.ts";
+import { resolveHostCliCommand } from "./invocation.ts";
 
 const WELL_KNOWN_ENVIRONMENT_PATH = "/.well-known/t3/environment";
 const PAIR_PROBE_TIMEOUT = Duration.millis(2_500);
@@ -72,13 +72,12 @@ export class IncompatibleServerProtocolError extends Schema.TaggedError<Incompat
   {
     serverVersion: Schema.String,
     serverProtocolVersion: Schema.Number,
-    pairCommand: Schema.String,
   },
 ) {
   override get message(): string {
     return [
-      `The running T3 Code server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
-      `Pair with the matching CLI instead: \`${this.pairCommand}\`.`,
+      `The running Mooring server (${this.serverVersion}) speaks orchestration protocol ${String(this.serverProtocolVersion)}, but this CLI speaks protocol ${String(ORCHESTRATION_PROTOCOL_VERSION)}.`,
+      "Install a Mooring build that matches this server.",
     ].join("\n");
   }
 }
@@ -319,15 +318,9 @@ export const pairCommand = Command.make("pair", {
       // before any local layer opens (and migrates) that database.
       const serverProtocolVersion = target.descriptor.orchestrationProtocolVersion ?? 1;
       if (serverProtocolVersion !== ORCHESTRATION_PROTOCOL_VERSION) {
-        const platform = yield* HostProcess.Platform;
-        const baseDirArgs =
-          explicitBaseDir !== undefined && explicitBaseDir.trim().length > 0
-            ? ` --base-dir ${hostShellWord(platform, explicitBaseDir)}`
-            : "";
         return yield* new IncompatibleServerProtocolError({
           serverVersion: target.descriptor.serverVersion,
           serverProtocolVersion,
-          pairCommand: `npx t3@${target.descriptor.serverVersion} pair${baseDirArgs}`,
         });
       }
 
@@ -335,7 +328,7 @@ export const pairCommand = Command.make("pair", {
       const pairingBaseUrl = resolveDirectPairingBaseUrl(target.state, yield* HostProcess.Platform);
       if (isLoopbackHost(new URL(pairingBaseUrl).hostname)) {
         notes.push(
-          "This URL is only reachable from this machine. To reach it from your other devices, run `t3 up`.",
+          "This URL is only reachable from this machine. To reach it from your other devices, run `mooring up`.",
         );
       } else if (target.state.privateNetworkOnly) {
         notes.push("This URL works only from this machine's local network.");
