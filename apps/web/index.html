@@ -123,6 +123,20 @@
               chrome: "oklch(0.225975 0.031062 293.741)",
             },
           },
+          gypsum: {
+            light: {
+              background: "oklch(1 0 0)",
+              foreground: "oklch(0.352325 0 0)",
+              accent: "oklch(0.491465 0.15959 254.594)",
+              chrome: "oklch(1 0 0)",
+            },
+            dark: {
+              background: "oklch(0.239292 0 0)",
+              foreground: "oklch(0.845222 0 0)",
+              accent: "oklch(0.567687 0.166545 251.313)",
+              chrome: "oklch(0.239292 0 0)",
+            },
+          },
         };
         const BUILT_IN_THEME_MODES = Object.fromEntries(
           Object.entries(BUILT_IN_THEME_PALETTES).map(([id, palettes]) => [
@@ -139,6 +153,7 @@
           "ocean",
           "ember",
           "iris",
+          "gypsum",
           "t3-chat-dark",
           "t3-grove",
           "t3-ocean",
