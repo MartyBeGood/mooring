@@ -15,9 +15,9 @@ import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
 import { unavailableHtml } from "../window/DesktopFrontendPages.ts";
 import { proxyRequest } from "./FrontendServer.ts";
 
-export const DESKTOP_HOST = "app";
-const DESKTOP_PRODUCTION_SCHEME = "t3code";
-const DESKTOP_DEVELOPMENT_SCHEME = "t3code-dev";
+const DESKTOP_HOST = "app";
+const DESKTOP_PRODUCTION_SCHEME = "mooring";
+const DESKTOP_DEVELOPMENT_SCHEME = "mooring-dev";
 
 export function getDesktopScheme(isDevelopment: boolean): string {
   return isDevelopment ? DESKTOP_DEVELOPMENT_SCHEME : DESKTOP_PRODUCTION_SCHEME;

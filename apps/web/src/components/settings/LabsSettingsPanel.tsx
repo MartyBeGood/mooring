@@ -156,7 +156,7 @@ function WorkflowsRow() {
       serverScoped
       {...searchableSetting("workflows-beta")}
       settingKeys={["workflowsEnabled"]}
-      description={gt`Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.`}
+      description={gt`Run multi-step workflows from files in the workflows folder of this server's Mooring home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.`}
       control={
         <ScopedSwitch
           settingKeys={["workflowsEnabled"]}
@@ -258,7 +258,7 @@ function McpGatewayRow() {
       serverScoped
       {...searchableSetting("mcp-gateway-beta")}
       settingKeys={["mcpGatewayEnabled"]}
-      description={gt`Agents reach HTTP MCP servers through T3 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.`}
+      description={gt`Agents reach HTTP MCP servers through Mooring, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.`}
       control={
         <ScopedSwitch
           settingKeys={["mcpGatewayEnabled"]}
@@ -296,7 +296,7 @@ function SimlockHostsRow() {
           <Link to="/settings/devices" className="underline underline-offset-2">
             Devices
           </Link>
-          . An alpha that may change or break. T3 Code never installs Simlock.
+          . An alpha that may change or break. Mooring never installs Simlock.
         </T>
       }
       control={
@@ -335,7 +335,7 @@ function FastWorktreeCheckoutRow() {
       serverScoped
       {...searchableSetting("worktree-fast-checkout")}
       settingKeys={["fastWorktreeCheckout"]}
-      description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
+      description={gt`On a Mac, clone new worktrees from a checkout cached in the Mooring home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
       control={
         <ScopedSwitch
           settingKeys={["fastWorktreeCheckout"]}

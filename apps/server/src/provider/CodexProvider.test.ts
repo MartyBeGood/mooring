@@ -17,6 +17,8 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   applyPreferredCodexDefaultModel,
   checkCodexProviderStatus,
+  buildCodexInitializeParams,
+  codexAppServerEnvironment,
   codexCustomEndpoint,
   codexRoutesSpendNativeQuota,
   makeCodexSkillsProbe,
@@ -209,6 +211,11 @@ it.effect("closing the provider stops a probed Codex during or after the probe",
     assert.strictEqual(helpers[1]!.closed, true);
   }).pipe(Effect.provide(NodeServices.layer), Effect.provideService(HostProcess.Platform, "linux")),
 );
+it("names Mooring to Codex as client and originator", () => {
+  assert.strictEqual(buildCodexInitializeParams().clientInfo.name, "Mooring");
+  assert.strictEqual(buildCodexInitializeParams().clientInfo.title, "Mooring");
+  assert.strictEqual(codexAppServerEnvironment({}).CODEX_INTERNAL_ORIGINATOR_OVERRIDE, "Mooring");
+});
 
 it("maps current Codex model capability fields", () => {
   const capabilities = mapCodexModelCapabilities({

@@ -39,6 +39,7 @@ import { redactConfiguredUrl } from "@t3tools/shared/httpObservability";
 import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
+import { listFeedbackReports } from "./feedback/FeedbackList.ts";
 
 const encodeServerSettings = Schema.encodeSync(ServerSettings);
 // Clients from before HTTP sources decode only "cliproxy" and reject the whole settings payload.
@@ -236,6 +237,29 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         yield* fs.readFileString(linkedSettingsPath),
       );
       assert.equal(persisted.responseStreamingMode, "paragraph");
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("keeps agent feedback off whatever the stored or patched mode says", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify({ agentFeedback: { mode: "auto" } }),
+      );
+
+      const fromDisk = yield* ServerSettingsModule.readServerSettingsFromDisk.pipe(
+        Effect.provide(ManagedPolicy.layerTest()),
+      );
+      assert.equal(fromDisk.agentFeedback.mode, "off");
+      assert.equal((yield* service.getSettings).agentFeedback.mode, "off");
+      const updated = yield* service.updateSettings({ agentFeedback: { mode: "on-request" } });
+      assert.equal(updated.agentFeedback.mode, "off");
+      assert.equal((yield* service.getSettings).agentFeedback.mode, "off");
+      const error = yield* Effect.flip(listFeedbackReports);
+      assert.equal(error._tag, "FeedbackOffError");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
