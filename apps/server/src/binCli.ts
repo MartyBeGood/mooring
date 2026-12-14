@@ -35,7 +35,6 @@ import type { sshHelperCommand } from "./cli/sshHelper.ts";
 import type { themeCommand } from "./cli/theme.ts";
 import type { threadCommand } from "./cli/thread.ts";
 import type { traceCommand } from "./cli/trace.ts";
-import type { triageCommand } from "./cli/triage.ts";
 import type { uninstallCommand } from "./cli/uninstall.ts";
 import type { statusCommand, upCommand } from "./cli/up.ts";
 import type { workflowCommand } from "./cli/workflow.ts";
@@ -113,8 +112,7 @@ type LoadedCliSubcommand =
   | typeof themeCommand
   | typeof traceCommand
   | typeof doctorCommand
-  | typeof policyCommand
-  | typeof triageCommand;
+  | typeof policyCommand;
 
 type CliSubcommand = LoadedCliSubcommand | ReturnType<typeof makeSubcommandStub>;
 
@@ -275,12 +273,6 @@ function makeSubcommandEntries(): ReadonlyArray<CliSubcommand | LazySubcommandDe
       name: "policy",
       description: "Inspect the administrator's managed policy.",
       load: () => import("./cli/policy.ts").then((m) => m.policyCommand),
-    },
-    {
-      name: "triage",
-      description:
-        "Investigate a T3 Code problem on this machine with Claude Code, Codex, or Antigravity, and help file a good issue.",
-      load: () => import("./cli/triage.ts").then((m) => m.triageCommand),
     },
   ];
 }
