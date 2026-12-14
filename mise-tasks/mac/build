@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+#MISE description="Build Mooring.app with the archives from mac:archives, versioned as the tag"
+#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N; sets the app version and picks the archives"
+#USAGE flag "--src <dir>" help="Source tree to build (default: this checkout)"
+set -euo pipefail
+source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
+
+[[ -d /Applications/Xcode.app ]] || { echo "error: /Applications/Xcode.app is required (actool compiles the app icon)" >&2; exit 1; }
+[[ -f $archives/SHA256SUMS ]] || { echo "error: no archives in $archives (run mise run mac:archives $tag)" >&2; exit 1; }
+
+cd "${usage_src:-$MISE_PROJECT_ROOT}"
+if command -v vp >/dev/null; then vp i; else "$MISE_PROJECT_ROOT/node_modules/.bin/vp" i; fi
+# build-desktop-artifact.ts spawns `vp`, so it must be on PATH even when the caller has no global vp.
+export PATH="$PWD/node_modules/.bin:$PATH"
+# Flags are explicit; stray T3CODE_DESKTOP_* variables (SKIP_BUILD, SIGNED, ...) must not change the build.
+while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep "^T3CODE_DESKTOP_" || true)
+rm -rf "$output/release"
+node scripts/build-desktop-artifact.ts --platform mac --arch arm64 --target dir --build-version "$version" --server-archives "$archives" --output-dir "$output/release"
+built_app
