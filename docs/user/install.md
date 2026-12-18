@@ -9,13 +9,14 @@ Mooring is an unofficial, macOS-only fork of T3 Code that runs coding agents on 
 
 ## Desktop app
 
-Mooring is built from source. On an Apple Silicon Mac with Xcode in `/Applications` and [mise](https://mise.jdx.dev) installed, check out [MartyBeGood/mooring](https://github.com/MartyBeGood/mooring) and build a release tag:
+Mooring is built from source. On an Apple Silicon Mac with Xcode in `/Applications`, [Vite+](https://viteplus.dev/guide/), Rust (`rustup target add aarch64-apple-darwin`) and the GitHub CLI (`gh`, signed in), check out [MartyBeGood/mooring](https://github.com/MartyBeGood/mooring) and build the latest release:
 
 ```bash
-mise run mac:install vX.Y.Z-fork.N
+vp i
+script/mac/install
 ```
 
-This downloads that release's Linux server archives, builds and signs `Mooring.app`, checks it, and installs it to `/Applications`. Mooring does not update itself: to update, build and install a newer tag.
+With [mise](https://mise.jdx.dev), `mise run mac:install` does the same. Pass a tag (`script/mac/install vX.Y.Z-fork.N`) to build an older release. This downloads that release's Linux server archives, builds and signs `Mooring.app`, checks it, and installs it to `/Applications`. Mooring does not update itself: to update, build and install a newer tag.
 
 ### The `mooring` command
 

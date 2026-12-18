@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Fetch the Linux server archives of a fork release and check them against SHA256SUMS"
-#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N"
+#USAGE arg "[tag]" help="Fork release tag, vX.Y.Z-fork.N (default: the latest published release)"
 #USAGE flag "--archives <dir>" help="Copy the archives from this folder instead of downloading the GitHub release"
 set -euo pipefail
 source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"

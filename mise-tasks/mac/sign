@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Sign the built Mooring.app ad hoc"
-#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N"
+#USAGE arg "[tag]" help="Fork release tag, vX.Y.Z-fork.N (default: the latest published release)"
 set -euo pipefail
 source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
 
