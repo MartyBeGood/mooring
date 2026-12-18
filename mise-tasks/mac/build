@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Build Mooring.app with the archives from mac:archives, versioned as the tag"
-#USAGE arg "<tag>" help="Fork release tag, vX.Y.Z-fork.N; sets the app version and picks the archives"
+#USAGE arg "[tag]" help="Fork release tag, vX.Y.Z-fork.N (default: the latest published release); sets the app version and picks the archives"
 #USAGE flag "--src <dir>" help="Source tree to build (default: this checkout)"
 set -euo pipefail
 source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
