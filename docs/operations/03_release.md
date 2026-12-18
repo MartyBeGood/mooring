@@ -10,13 +10,13 @@ Mooring releases are fork tags `vX.Y.Z-fork.N`: `X.Y.Z` is the upstream base tag
 
 ## Build the Mac app
 
-On an Apple Silicon Mac with Xcode in `/Applications`, mise and the tag fetched:
+On an Apple Silicon Mac with Xcode in `/Applications`, Vite+, Rust, a signed-in `gh` and `vp i` run in the checkout:
 
 ```sh
-mise run mac:install vX.Y.Z-fork.N
+mise run mac:install vX.Y.Z-fork.N   # without mise: script/mac/install vX.Y.Z-fork.N
 ```
 
-This builds `Mooring.app` in a temporary worktree at the tag under `~/Library/Caches/mooring-build/<tag>`, downloads and checks the release archives (or copies `--archives <dir>`), bundles them, signs the app ad hoc, runs `fork:verify` on the app and the archives, and installs it to `/Applications` unless `--no-install` is given.
+Every `mac:*` task defaults to the latest published release when no tag is given; `mac:install` fetches a tag missing locally from `origin`. This builds `Mooring.app` in a temporary worktree at the tag under `~/Library/Caches/mooring-build/<tag>`, downloads and checks the release archives (or copies `--archives <dir>`), bundles them, signs the app ad hoc, runs `fork:verify` on the app and the archives, and installs it to `/Applications` unless `--no-install` is given.
 
 Each step is a task of its own, so the current checkout can be built with an earlier release's archives. The app then carries that release's version, because the archive names must match it:
 
