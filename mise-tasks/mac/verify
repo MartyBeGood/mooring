@@ -5,4 +5,7 @@ set -euo pipefail
 source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
 
 app=$(built_app)
+# fork-verify runs from this checkout, not from the tree that was built.
+install_deps "$MISE_PROJECT_ROOT"
+cd "$MISE_PROJECT_ROOT"
 node scripts/fork-verify.ts "$app" "$archives"/mooring-"$version"-linux-*.tar.gz

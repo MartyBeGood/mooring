@@ -10,7 +10,7 @@ Mooring releases are fork tags `vX.Y.Z-fork.N`: `X.Y.Z` is the upstream base tag
 
 ## Build the Mac app
 
-On an Apple Silicon Mac with Xcode in `/Applications`, Vite+, Rust, a signed-in `gh` and `vp i` run in the checkout:
+On an Apple Silicon Mac with Xcode in `/Applications`, Vite+ (or just `pnpm`), Rust and a signed-in `gh`; the tasks install dependencies themselves:
 
 ```sh
 mise run mac:install vX.Y.Z-fork.N   # without mise: script/mac/install vX.Y.Z-fork.N
