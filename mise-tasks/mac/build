@@ -9,7 +9,9 @@ source "$MISE_PROJECT_ROOT/mise-tasks/mac/_common.sh"
 [[ -f $archives/SHA256SUMS ]] || { echo "error: no archives in $archives (run mise run mac:archives $tag)" >&2; exit 1; }
 
 cd "${usage_src:-$MISE_PROJECT_ROOT}"
-if command -v vp >/dev/null; then vp i; else "$MISE_PROJECT_ROOT/node_modules/.bin/vp" i; fi
+install_deps .
+# mise's cargo shim refuses to run when no config selects a Rust version; select one for this build only.
+if command -v mise >/dev/null && ! cargo --version >/dev/null 2>&1; then export MISE_RUST_VERSION=latest; fi
 # build-desktop-artifact.ts spawns `vp`, so it must be on PATH even when the caller has no global vp.
 export PATH="$PWD/node_modules/.bin:$PATH"
 # Flags are explicit; stray T3CODE_DESKTOP_* variables (SKIP_BUILD, SIGNED, ...) must not change the build.

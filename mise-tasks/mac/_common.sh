@@ -14,6 +14,16 @@ version=${BASH_REMATCH[1]}
 output=$HOME/Library/Caches/mooring-build/$tag
 archives=$output/archives
 
+# A fresh checkout has no vp of its own yet, so without a global one pnpm bootstraps it.
+install_deps() {
+  if command -v vp >/dev/null; then
+    (cd "$1" && vp i)
+  else
+    command -v pnpm >/dev/null || { echo "error: needs vp or pnpm on PATH" >&2; exit 1; }
+    (cd "$1" && pnpm install)
+  fi
+}
+
 built_app() {
   local app
   app=$(find "$output/release" -maxdepth 2 -name Mooring.app -type d 2>/dev/null | head -n 1)

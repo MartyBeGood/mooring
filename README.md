@@ -25,7 +25,7 @@ It is a personal, desktop-only (macOS arm64) fork of [T3 Code](https://github.co
 
 ## Build
 
-On an Apple Silicon Mac with Xcode, [Vite+](https://viteplus.dev/guide/), Rust (`rustup target add aarch64-apple-darwin`) and a signed-in `gh`, run `vp i` once in the checkout, then:
+On an Apple Silicon Mac with Xcode, [Vite+](https://viteplus.dev/guide/), Rust (`rustup target add aarch64-apple-darwin`) and a signed-in `gh` (without Vite+, `pnpm` is enough):
 
 ```sh
 script/mac/install                  # the latest published release; with mise: mise run mac:install
