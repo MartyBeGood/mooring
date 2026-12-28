@@ -47,8 +47,8 @@ const setup = Effect.gen(function* () {
   return { root, npmPackage, runtimeDir, executable, link: path.join(binDir, "mooring"), provide };
 });
 
-it.layer(NodeServices.layer)("t3 install", (it) => {
-  it.effect("installs the mooring command beside an upstream t3 and leaves it alone", () =>
+it.layer(NodeServices.layer)("mooring install", (it) => {
+  it.effect("installs the mooring command beside an upstream mooring and leaves it alone", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -70,7 +70,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
     }),
   );
 
-  it.effect("installs the running runtime, records it, and never replaces another t3", () =>
+  it.effect("installs the running runtime, records it, and never replaces another mooring", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -185,7 +185,7 @@ it.layer(NodeServices.layer)("t3 install", (it) => {
       const windows = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         provide(effect.pipe(Effect.provideService(HostProcess.Platform, "win32")));
       const desktopShim =
-        '@echo off\r\nrem Written by T3 Code\r\n"C:\\T3 Code\\T3 Code.exe" "x" %*\r\n';
+        '@echo off\r\nrem Written by Mooring\r\n"C:\\Mooring\\Mooring.exe" "x" %*\r\n';
       yield* fs.writeFileString(shim, desktopShim);
       const foreignShim = yield* windows(installCli()).pipe(Effect.flip);
       assert.include(foreignShim.message, "Another mooring is already at");

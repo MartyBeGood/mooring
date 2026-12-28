@@ -90,7 +90,7 @@ const answering = (text: string) =>
 
 it.layer(
   Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer, FetchHttpClient.layer),
-)("t3 up", (it) => {
+)("mooring up", (it) => {
   it.effect.each<{
     readonly label: string;
     readonly installed: boolean;

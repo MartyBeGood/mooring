@@ -1381,7 +1381,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("archive runner
     }),
   );
 
-  it("never runs a t3 or mooring found on PATH", () =>
+  it("never runs a mooring or mooring found on PATH", () =>
     withRunner(({ bin, run }) => {
       for (const name of ["t3", "mooring"]) {
         NodeFS.writeFileSync(NodePath.join(bin, name), "#!/bin/sh\necho HOST BINARY\n", {
@@ -1845,7 +1845,7 @@ const canBind = (port) =>
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.live.skipIf(windowsHost)("ignores an upstream t3 server recorded under ~/.t3", () =>
+  it.live.skipIf(windowsHost)("ignores an upstream mooring server recorded under ~/.t3", () =>
     Effect.gen(function* () {
       const { connect, fs, home } = yield* prepareLaunch(["0.1.6"]);
       const upstream = NodeHttp.createServer((_request, response) => response.end("ok"));
@@ -2269,7 +2269,7 @@ describe("SSH launch reuse", () => {
         assert.equal(result.status, 1);
         assert.equal(result.now, expectedNow);
         assert.isTrue(result.breakLockExists);
-        assert.include(result.stderr, "A T3 server launch stopped while recovering");
+        assert.include(result.stderr, "A Mooring server launch stopped while recovering");
         assert.include(result.stderr, ".launch.lock.break");
       }),
   );

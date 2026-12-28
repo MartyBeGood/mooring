@@ -183,7 +183,10 @@ export const reclaimHomeFromSshServer = Effect.fn("DesktopHomeOwner.reclaimHomeF
       return false;
     }
 
-    yield* Effect.logInfo("stopping a server launched over SSH to use this T3 home", owner.value);
+    yield* Effect.logInfo(
+      "stopping a server launched over SSH to use this Mooring home",
+      owner.value,
+    );
     yield* Effect.try({
       try: () => process.kill(owner.value.pid, "SIGTERM"),
       catch: () => undefined,
@@ -237,7 +240,7 @@ export const unknownHomeOwnerMessage = (baseDir: string | null): string =>
 
 /** `baseDir` is the T3 home itself, not its `userdata` state directory. */
 export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: string): string => {
-  const uninstallCommand = `t3 service uninstall --base-dir "${baseDir}"`;
+  const uninstallCommand = `mooring service uninstall --base-dir "${baseDir}"`;
   return Option.match(owner, {
     onNone: () => unknownHomeOwnerMessage(baseDir),
     onSome: (owner) => {
@@ -249,18 +252,18 @@ export const homeOwnedMessage = (owner: Option.Option<HomeOwner>, baseDir: strin
       if (owner.serviceManaged) {
         return owner.serverVersion
           ? m(
-              msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The Mooring background service is using this Mooring home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.`,
             )
           : m(
-              msg`The T3 Code background service is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+              msg`The Mooring background service is using this Mooring home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). Stop it with \`${{ command: uninstallCommand }}\` and reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.`,
             );
       }
       return owner.serverVersion
         ? m(
-            msg`Another T3 Code server (for example \`t3 serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+            msg`Another Mooring server (for example \`mooring serve\`, or one started over SSH) is using this Mooring home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}, version ${{ version: variables.version }}). If a Mooring app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.`,
           )
         : m(
-            msg`Another T3 Code server (for example \`t3 serve\`, or one started over SSH) is using this T3 home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a T3 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen T3 Code. You can also set a separate T3CODE_HOME and pair with the running server.`,
+            msg`Another Mooring server (for example \`mooring serve\`, or one started over SSH) is using this Mooring home (PID ${{ pid: variables.pid }}, port ${{ port: variables.port }}). If a Mooring app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen Mooring. You can also set a separate T3CODE_HOME and pair with the running server.`,
           );
     },
   });

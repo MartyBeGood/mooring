@@ -4,14 +4,14 @@ import { expect, it } from "vite-plus/test";
 import { render } from "../../test/render";
 
 const plain = msg(
-  "Version mismatch. Try syncing the client and server to the same T3 Code version.",
+  "Version mismatch. Try syncing the client and server to the same Mooring version.",
 );
 const counted = (count: number) =>
   msg`${plural(
     { count },
     {
-      one: part`T3 Code removed ${{ count }} hidden character. Read the prompt before you send it.`,
-      other: part`T3 Code removed ${{ count }} hidden characters. Read the prompt before you send it.`,
+      one: part`Mooring removed ${{ count }} hidden character. Read the prompt before you send it.`,
+      other: part`Mooring removed ${{ count }} hidden characters. Read the prompt before you send it.`,
     },
   )}`;
 
@@ -22,17 +22,17 @@ function Messages() {
   return (
     <ul>
       <li>{m(plain)}</li>
-      <li>{gt`T3 Code on ${{ host: "box" }} did not answer`}</li>
+      <li>{gt`Mooring on ${{ host: "box" }} did not answer`}</li>
       <li>{m(counted(2))}</li>
       <li>
         <T>
-          Let T3 Code read <Var>{"Safari"}</Var>&rsquo;s cookies
+          Let Mooring read <Var>{"Safari"}</Var>&rsquo;s cookies
         </T>
       </li>
       <li>
         <T>
           Added to <Var>{"~/.zshrc"}</Var>. Open a new terminal to use{" "}
-          <code className="font-mono">t3</code>.
+          <code className="font-mono">mooring</code>.
         </T>
       </li>
       <li>

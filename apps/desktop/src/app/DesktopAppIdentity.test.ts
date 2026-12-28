@@ -127,7 +127,7 @@ const withIdentity = <A, E, R>(
           FileSystem.layerNoop({
             exists: (path) =>
               Effect.succeed(
-                input.legacyPathExists === true && /T3 Code \((Alpha|Dev)\)|t3code/.test(path),
+                input.legacyPathExists === true && /Mooring \((Alpha|Dev)\)|t3code/.test(path),
               ),
             readFileString: () =>
               Effect.succeed(input.packageJson ?? '{"t3codeCommitHash":"abcdef1234567890"}'),
@@ -142,7 +142,7 @@ const withIdentity = <A, E, R>(
 };
 
 describe("DesktopAppIdentity", () => {
-  it.effect("uses the Mooring profile even when upstream T3 Code profiles exist", () =>
+  it.effect("uses the Mooring profile even when upstream Mooring profiles exist", () =>
     withIdentity(
       Effect.gen(function* () {
         const identity = yield* DesktopAppIdentity.DesktopAppIdentity;
@@ -154,7 +154,7 @@ describe("DesktopAppIdentity", () => {
     ),
   );
 
-  it.effect("uses the Mooring dev profile even when the T3 Code dev profile exists", () =>
+  it.effect("uses the Mooring dev profile even when the Mooring dev profile exists", () =>
     withIdentity(
       Effect.gen(function* () {
         const identity = yield* DesktopAppIdentity.DesktopAppIdentity;

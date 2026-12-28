@@ -24,9 +24,9 @@ it("names the mooring command", async () => {
   state.cli = notInstalled;
   await using screen = await render(<CliCommandSettingsRow />);
 
-  await expect.element(screen.getByText("t3 command")).toBeVisible();
+  await expect.element(screen.getByText("mooring command")).toBeVisible();
   await expect
-    .element(screen.getByText("Run T3 Code's CLI as `t3` from any terminal."))
+    .element(screen.getByText("Run Mooring's CLI as `mooring` from any terminal."))
     .toBeVisible();
 });
 
@@ -38,7 +38,7 @@ it("names another mooring that shadows this one", async () => {
   await expect
     .element(
       screen.getByText(
-        "Another t3 at /usr/local/bin/mooring runs first in a new terminal. Remove it to use T3 Code's.",
+        "Another mooring at /usr/local/bin/mooring runs first in a new terminal. Remove it to use Mooring's.",
       ),
     )
     .toBeVisible();

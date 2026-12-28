@@ -204,7 +204,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
     }),
   );
 
-  it.effect("installs mooring beside an upstream t3 launcher and leaves it alone", () =>
+  it.effect("installs mooring beside an upstream mooring launcher and leaves it alone", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };
       const fs = yield* FileSystem.FileSystem;
@@ -212,7 +212,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const home = yield* fs.makeTempDirectoryScoped();
       const upstream = path.join(home, ".local", "bin", "t3");
       const upstreamContent =
-        "#!/bin/sh\n# Written by T3 Code: runs the desktop app's bundled t3 CLI.\nexec true\n";
+        "#!/bin/sh\n# Written by Mooring: runs the desktop app's bundled mooring CLI.\nexec true\n";
       yield* fs.makeDirectory(path.dirname(upstream), { recursive: true });
       yield* fs.writeFileString(upstream, upstreamContent, { mode: 0o755 });
 
@@ -225,7 +225,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
     }),
   );
 
-  it.effect("never replaces or removes a t3 it did not create", () =>
+  it.effect("never replaces or removes a mooring it did not create", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };
       const fs = yield* FileSystem.FileSystem;
@@ -234,14 +234,14 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const command = yield* commandIn({ home, env });
       const theirs = path.join(home, ".local", "bin", "mooring");
       yield* fs.makeDirectory(path.dirname(theirs), { recursive: true });
-      yield* fs.writeFileString(theirs, "npm's t3\n");
+      yield* fs.writeFileString(theirs, "npm's mooring\n");
       yield* fs.makeDirectory(path.join(home, "bin"), { recursive: true });
       yield* fs.symlink(path.join(home, "gone"), path.join(home, "bin", "mooring"));
 
       const error = yield* Effect.flip(command.install);
-      expect(error.message).toContain("Another t3 command is already in");
+      expect(error.message).toContain("Another mooring command is already in");
       yield* command.uninstall;
-      expect(yield* fs.readFileString(theirs)).toBe("npm's t3\n");
+      expect(yield* fs.readFileString(theirs)).toBe("npm's mooring\n");
       expect(yield* fs.readLink(path.join(home, "bin", "mooring"))).toBe(path.join(home, "gone"));
 
       // A fresh install beside someone else's mooring (even off PATH or a dangling link) adds no second
@@ -252,18 +252,18 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
         yield* fs.makeDirectory(path.dirname(other), { recursive: true });
         yield* dangling
           ? fs.symlink(path.join(besideHome, "gone"), other)
-          : fs.writeFileString(other, "npm's t3\n");
+          : fs.writeFileString(other, "npm's mooring\n");
         yield* (yield* commandIn({ home: besideHome })).installOnFirstLaunch;
         expect(yield* fs.exists(path.join(besideHome, "bin", "mooring"))).toBe(false);
       }
 
       const launcher = path.join(home, ".t3", "bin", "mooring");
-      yield* fs.writeFileString(launcher, "npm's t3\n");
+      yield* fs.writeFileString(launcher, "npm's mooring\n");
       env.PATH = path.dirname(launcher);
       expect(yield* command.state).toMatchObject({ onPath: false, shadowedBy: launcher });
       expect((yield* Effect.flip(command.install)).message).toContain("Could not set up");
       yield* command.uninstall;
-      expect(yield* fs.readFileString(launcher)).toBe("npm's t3\n");
+      expect(yield* fs.readFileString(launcher)).toBe("npm's mooring\n");
     }),
   );
 
@@ -292,7 +292,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       // A `;` in the folder would split it into two PATH entries, so nothing is written.
       const split = fakePowerShell(userPath);
       const semicolon = yield* commandIn(
-        { home, baseDir: `${home}\\T3;Home`, platform: "win32" },
+        { home, baseDir: `${home}\\Mooring;Home`, platform: "win32" },
         split.spawner,
       );
       expect((yield* Effect.flip(semicolon.install)).message).toContain('has a ";"');
@@ -358,7 +358,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
     }),
   );
   it.effect.skipIf(!hasPosixShell)(
-    "in WSL-only mode installs t3 in the distro, where it follows the backend's runtime",
+    "in WSL-only mode installs mooring in the distro, where it follows the backend's runtime",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -428,10 +428,10 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
 
         const theirs = path.join(linuxHome, "bin", "mooring");
         yield* fs.makeDirectory(path.dirname(theirs), { recursive: true });
-        yield* fs.writeFileString(theirs, "npm's t3\n");
+        yield* fs.writeFileString(theirs, "npm's mooring\n");
         expect(yield* command.uninstall).toMatchObject({ installedPath: null, onPath: false });
         expect(yield* fs.exists(installed)).toBe(false);
-        expect(yield* fs.readFileString(theirs)).toBe("npm's t3\n");
+        expect(yield* fs.readFileString(theirs)).toBe("npm's mooring\n");
         // The launcher the Windows command uses is never written in WSL-only mode.
         expect(yield* fs.exists(path.join(home, ".t3", "bin", "mooring.cmd"))).toBe(false);
       }),

@@ -73,7 +73,7 @@ footer { flex-wrap: wrap; justify-content: end; row-gap: 14px; }
 <form action="${PICKER_ORIGIN}/use">
 <header>
 <h1>${escapeHtml(m(msg("Custom frontend")))}</h1>
-<p>${escapeHtml(m(msg("T3 Code will load this frontend at startup. Switch back anytime from View.")))}</p>
+<p>${escapeHtml(m(msg("Mooring will load this frontend at startup. Switch back anytime from View.")))}</p>
 </header>
 <div>
 <div class="field">

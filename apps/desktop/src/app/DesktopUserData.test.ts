@@ -6,12 +6,12 @@ import * as Path from "effect/Path";
 
 import { clearStaleGpuCaches, resolveUserDataPath } from "./DesktopUserData.ts";
 
-it.effect("resolves Mooring profiles without reading or copying T3 Code profiles", () =>
+it.effect("resolves Mooring profiles without reading or copying Mooring profiles", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "mooring-profile-" });
-    for (const name of ["t3code", "t3code-v2", "T3 Code (Alpha)", "T3 Code (Dev)"]) {
+    for (const name of ["t3code", "t3code-v2", "Mooring (Alpha)", "Mooring (Dev)"]) {
       yield* fs.makeDirectory(path.join(directory, name), { recursive: true });
       yield* fs.writeFileString(path.join(directory, name, "Local State"), "upstream state");
     }

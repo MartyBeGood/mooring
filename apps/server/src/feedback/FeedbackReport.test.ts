@@ -18,7 +18,7 @@ const listedPaths = (command: Command.Command.Any, prefix: string): ReadonlyArra
 };
 
 describe("resolveFeedbackSubject", () => {
-  it.effect("keeps every listed t3 command as the subject", () =>
+  it.effect("keeps every listed mooring command as the subject", () =>
     Effect.gen(function* () {
       const paths = listedPaths(yield* makeCli(), "");
       expect(paths).toContain("mooring thread send");
@@ -26,7 +26,7 @@ describe("resolveFeedbackSubject", () => {
     }),
   );
 
-  it("resolves an unlisted T3 tool under single- or double-underscore prefixes", () => {
+  it("resolves an unlisted Mooring tool under single- or double-underscore prefixes", () => {
     const tools = ["t3_feedback", "tool_search", "tool_call"];
     for (const [name, subject] of [
       ["mcp_t3-code_tool_search", "tool_search"],
@@ -39,8 +39,8 @@ describe("resolveFeedbackSubject", () => {
     }
   });
 
-  it("maps a legacy t3 command name to the mooring command", () => {
-    expect(resolveFeedbackSubject("t3 thread send", [])).toBe("mooring thread send");
+  it("maps a legacy mooring command name to the mooring command", () => {
+    expect(resolveFeedbackSubject("mooring thread send", [])).toBe("mooring thread send");
     expect(resolveFeedbackSubject("t3", [])).toBe("mooring");
     expect(resolveFeedbackSubject("t3x", [])).toBe("general");
   });

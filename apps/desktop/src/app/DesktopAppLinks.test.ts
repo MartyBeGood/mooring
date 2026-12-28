@@ -460,7 +460,7 @@ describe("DesktopAppLinks", () => {
     } as unknown as ElectronWindow.ElectronWindow["Service"];
     const nightly = {
       stageLabel: "Nightly",
-      execPath: NodePath.join(appLinksStateDir, "T3 Code (Nightly)"),
+      execPath: NodePath.join(appLinksStateDir, "Mooring (Nightly)"),
     };
 
     return Effect.gen(function* () {

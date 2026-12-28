@@ -15,9 +15,14 @@ const T3_OFF =
 describe("OtelEnvironment", () => {
   it.effect.each([
     { name: "spec true", env: { OTEL_SDK_DISABLED: "true" }, disabled: true, warnings: [SPEC_OFF] },
-    { name: "t3 1", env: { T3CODE_OTEL_SDK_DISABLED: "1" }, disabled: true, warnings: [T3_OFF] },
     {
-      name: "t3 false overrides spec true",
+      name: "mooring 1",
+      env: { T3CODE_OTEL_SDK_DISABLED: "1" },
+      disabled: true,
+      warnings: [T3_OFF],
+    },
+    {
+      name: "mooring false overrides spec true",
       env: { T3CODE_OTEL_SDK_DISABLED: "false", OTEL_SDK_DISABLED: "true" },
       disabled: false,
       warnings: [],
