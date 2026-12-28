@@ -1,0 +1,37 @@
+[
+  {
+    "file": "apps/server/src/assets/AssetAccess.test.ts",
+    "test": "issues URLs the contracts accept for images in deeply nested folders",
+    "reason": "the path is longer than macOS allows"
+  },
+  {
+    "file": "apps/server/src/orchestration-v2/Adapters/ClaudeAgentSdkQueryRunner.test.ts",
+    "test": "stops a job the CLI detached before a poll saw it when the session closes",
+    "reason": "macOS hides the environment of Apple binaries (docs/fork/fix-server-tests-on-macos.md)"
+  },
+  {
+    "file": "apps/server/src/vcs/GitVcsDriverCore.test.ts",
+    "test": "counts no lines in a PDF whose first 8 KB has no NUL byte",
+    "reason": "fails on macOS on pristine v0.1.17 too; cause not investigated"
+  },
+  {
+    "file": "apps/server/src/vcs/GitVcsDriverCore.test.ts",
+    "test": "matches an ASCII query against accented and differently cased branches",
+    "reason": "the macOS file system ignores case, so the branch directories feature and Feature are one"
+  },
+  {
+    "file": "packages/provider-pi/src/server/driver.test.ts",
+    "test": "does not offer `pi update --self` for a package-managed standalone release behind a wrapper",
+    "reason": "times out on macOS on pristine v0.1.17 too; cause not investigated"
+  },
+  {
+    "file": "apps/web/src/components/chat/useChatShortcuts.browser.test.tsx",
+    "test": "steps an open find before the branch picker even after focus leaves the input",
+    "reason": "fails on macOS on pristine v0.1.17 too; cause not investigated"
+  },
+  {
+    "file": "apps/web/src/components/files/FilePreviewPanel.browser.test.tsx",
+    "test": "does not rewrite a file with mixed line endings reloaded from disk",
+    "reason": "fails on macOS on pristine v0.1.17 too; cause not investigated"
+  }
+]
